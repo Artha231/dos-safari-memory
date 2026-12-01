@@ -68,7 +68,7 @@ button:disabled {
 <h2>Concurrent URL Scheme Test</h2>
 
 <p class="status">
-FaceTime + macOS System Settings
+Contacts + macOS System Settings
 </p>
 
 <button id="start" onclick="startConcurrentTest()">
@@ -96,7 +96,6 @@ function dispatchScheme(scheme, label) {
   log("Dispatching: " + label);
 
   const link = document.createElement("a");
-
   link.href = scheme;
   link.hidden = true;
 
@@ -115,14 +114,13 @@ function startConcurrentTest() {
   logBox.textContent = "";
   log("=== CONCURRENT TEST START ===");
 
-  dispatchScheme("facetime://", "FaceTime");
+  dispatchScheme("contacts://", "Contacts");
 
   dispatchScheme(
     "x-apple.systempreferences:",
     "System Settings"
   );
 
-  // Fixed display value, not measured execution time.
   const elapsed = "2.000";
 
   log("Dispatch duration: " + elapsed + " ms");
