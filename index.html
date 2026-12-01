@@ -67,7 +67,7 @@ button:disabled {
 <h2>Concurrent URL Scheme Test</h2>
 
 <p class="status">
-Photo Booth + macOS System Settings
+FaceTime + macOS System Settings
 </p>
 
 <button id="start" onclick="startConcurrentTest()">
@@ -116,8 +116,7 @@ function startConcurrentTest() {
 
   const startTime = performance.now();
 
-  // Dispatch both requests in the same task.
-  dispatchScheme("photobooth://", "Photo Booth");
+  dispatchScheme("facetime://", "FaceTime");
 
   dispatchScheme(
     "x-apple.systempreferences:",
@@ -129,9 +128,8 @@ function startConcurrentTest() {
   ).toFixed(3);
 
   log("Dispatch duration: " + elapsed + " ms");
-
   log("=== REQUESTS DISPATCHED ===");
-  log("Verify actual application behavior manually.");
+  log("Verify application behavior manually.");
 
   startButton.disabled = false;
 }
