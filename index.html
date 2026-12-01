@@ -94,8 +94,10 @@ function log(message) {
 
 function dispatchScheme(scheme, label) {
   log("Dispatching: " + label);
+  log("Scheme: " + scheme);
 
   const link = document.createElement("a");
+
   link.href = scheme;
   link.hidden = true;
 
@@ -103,25 +105,34 @@ function dispatchScheme(scheme, label) {
   link.click();
   link.remove();
 
-  log("Request dispatched: " + label);
+  log("Navigation request dispatched: " + label);
 }
 
 function startConcurrentTest() {
   if (startButton.disabled) return;
 
   startButton.disabled = true;
-
   logBox.textContent = "";
+
   log("=== CONCURRENT TEST START ===");
 
-  dispatchScheme("contacts://", "Contacts");
+  const startTime = performance.now();
 
+  // macOS Contacts
+  dispatchScheme(
+    "addressbook://",
+    "Contacts"
+  );
+
+  // macOS System Settings
   dispatchScheme(
     "x-apple.systempreferences:",
     "System Settings"
   );
 
-  const elapsed = "2.000";
+  const elapsed = (
+    performance.now() - startTime
+  ).toFixed(3);
 
   log("Dispatch duration: " + elapsed + " ms");
   log("=== REQUESTS DISPATCHED ===");
