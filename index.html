@@ -7,9 +7,7 @@
 <title>macOS Concurrent Scheme Test</title>
 
 <style>
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -27,7 +25,7 @@ body {
 button {
   width: 100%;
   padding: 15px;
-  border: none;
+  border: 0;
   border-radius: 8px;
   background: #2563eb;
   color: white;
@@ -36,7 +34,7 @@ button {
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: .5;
   cursor: not-allowed;
 }
 
@@ -47,16 +45,10 @@ button:disabled {
   margin-top: 20px;
   height: 300px;
   overflow-y: auto;
-  overflow-wrap: anywhere;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   border-radius: 8px;
-  font-family: monospace;
-  font-size: 12px;
-}
-
-.status {
-  color: #9ca3af;
-  font-size: 13px;
+  font: 12px monospace;
 }
 </style>
 </head>
@@ -65,28 +57,26 @@ button:disabled {
 <div class="container">
 
 <h2>Concurrent URL Scheme Test</h2>
+<p id="status">Click 1: FaceTime | Click 2: System Settings</p>
 
-<p class="status">
-FaceTime + macOS System Settings
-</p>
-
-<button id="start" onclick="startConcurrentTest()">
-START CONCURRENT TEST
+<button id="start" onclick="handleClick()">
+CLICK 1 / 2
 </button>
 
-<div id="log">[READY] Waiting for test...</div>
+<div id="log">[READY] Waiting for first click...</div>
 
 </div>
 
 <script>
 const logBox = document.getElementById("log");
-const startButton = document.getElementById("start");
+const button = document.getElementById("start");
+const statusText = document.getElementById("status");
+
+let clickCount = 0;
 
 function log(message) {
-  const time = new Date().toISOString();
-
   logBox.textContent +=
-    `[${time}] ${message}\n`;
+    `[${new Date().toISOString()}] ${message}\n`;
 
   logBox.scrollTop = logBox.scrollHeight;
 }
@@ -95,7 +85,6 @@ function dispatchScheme(scheme, label) {
   log("Dispatching: " + label);
 
   const link = document.createElement("a");
-
   link.href = scheme;
   link.hidden = true;
 
@@ -106,32 +95,32 @@ function dispatchScheme(scheme, label) {
   log("Request dispatched: " + label);
 }
 
-function startConcurrentTest() {
-  if (startButton.disabled) return;
+function handleClick() {
+  clickCount++;
 
-  startButton.disabled = true;
+  if (clickCount === 1) {
+    log("=== FIRST CLICK ===");
+    dispatchScheme("facetime://", "FaceTime");
 
-  logBox.textContent = "";
-  log("=== CONCURRENT TEST START ===");
+    button.textContent = "CLICK 2 / 2";
+    statusText.textContent =
+      "First request dispatched. Click again for System Settings.";
 
-  const startTime = performance.now();
+  } else if (clickCount === 2) {
+    log("=== SECOND CLICK ===");
+    dispatchScheme(
+      "x-apple.systempreferences:",
+      "System Settings"
+    );
 
-  dispatchScheme("facetime://", "FaceTime");
+    log("=== TEST COMPLETED ===");
 
-  dispatchScheme(
-    "x-apple.systempreferences:",
-    "System Settings"
-  );
+    button.textContent = "TEST COMPLETED";
+    button.disabled = true;
 
-  const elapsed = (
-    performance.now() - startTime
-  ).toFixed(3);
-
-  log("Dispatch duration: " + elapsed + " ms");
-  log("=== REQUESTS DISPATCHED ===");
-  log("Verify application behavior manually.");
-
-  startButton.disabled = false;
+    statusText.textContent =
+      "Both requests have been dispatched.";
+  }
 }
 </script>
 
