@@ -1,8 +1,108 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>macOS URL Scheme Race Test</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #111827;
+  color: white;
+  padding: 25px;
+}
+button {
+  padding: 12px;
+  margin: 5px;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+#log {
+  background: #000;
+  padding: 15px;
+  margin-top: 20px;
+  height: 250px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: monospace;
+}
+</style>
+</head>
 <body>
-  <!-- Menguji Custom URL Scheme bawaan macOS atau aplikasi pihak ketiga -->
-  <button onclick="window.location='facetime://'">Test FaceTime Scheme</button>
-  <button onclick="window.location='x-apple.systempreferences:'">Test System Settings</button>
+
+<h2>macOS Custom URL Scheme Test</h2>
+<p>Controlled timing and concurrency test.</p>
+
+<button onclick="singleTest()">Single Trigger</button>
+<button onclick="raceTest()">Concurrent Trigger</button>
+<button onclick="repeatTest()">Repeated Trigger</button>
+<button onclick="clearLog()">Clear Log</button>
+
+<div id="log"></div>
+
+<script>
+const logBox = document.getElementById("log");
+
+function log(message) {
+  logBox.textContent +=
+    `[${new Date().toISOString()}] ${message}\n`;
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function triggerScheme(scheme, label) {
+  log("Trigger: " + label);
+
+  const link = document.createElement("a");
+  link.href = scheme;
+  link.style.display = "none";
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+function singleTest() {
+  triggerScheme("facetime://", "FaceTime");
+}
+
+function raceTest() {
+  log("Starting controlled concurrency test");
+
+  // Two independent navigation requests.
+  setTimeout(() => {
+    triggerScheme("facetime://", "FaceTime");
+  }, 0);
+
+  setTimeout(() => {
+    triggerScheme("x-apple.systempreferences:", "System Settings");
+  }, 0);
+
+  log("Both requests scheduled");
+}
+
+function repeatTest() {
+  log("Starting repeated test");
+
+  let count = 0;
+
+  const interval = setInterval(() => {
+    if (count >= 3) {
+      clearInterval(interval);
+      log("Test completed");
+      return;
+    }
+
+    triggerScheme("facetime://", "FaceTime #" + (count + 1));
+    count++;
+  }, 1500);
+}
+
+function clearLog() {
+  logBox.textContent = "";
+}
+</script>
+
 </body>
 </html>
