@@ -4,103 +4,136 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>macOS URL Scheme Race Test</title>
+<title>macOS Concurrent Scheme Test</title>
+
 <style>
+* {
+  box-sizing: border-box;
+}
+
 body {
-  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 25px;
   background: #111827;
   color: white;
-  padding: 25px;
+  font-family: Arial, sans-serif;
 }
+
+.container {
+  max-width: 650px;
+  margin: 50px auto;
+}
+
 button {
-  padding: 12px;
-  margin: 5px;
-  border: 0;
-  border-radius: 7px;
+  width: 100%;
+  padding: 15px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  font-size: 15px;
   cursor: pointer;
 }
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 #log {
   background: #000;
+  color: #00ff90;
   padding: 15px;
   margin-top: 20px;
-  height: 250px;
-  overflow: auto;
+  height: 300px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
+  border-radius: 8px;
   font-family: monospace;
+  font-size: 12px;
+}
+
+.status {
+  color: #9ca3af;
+  font-size: 13px;
 }
 </style>
 </head>
+
 <body>
+<div class="container">
 
-<h2>macOS Custom URL Scheme Test</h2>
-<p>Controlled timing and concurrency test.</p>
+<h2>Concurrent URL Scheme Test</h2>
 
-<button onclick="singleTest()">Single Trigger</button>
-<button onclick="raceTest()">Concurrent Trigger</button>
-<button onclick="repeatTest()">Repeated Trigger</button>
-<button onclick="clearLog()">Clear Log</button>
+<p class="status">
+Photo Booth + macOS System Settings
+</p>
 
-<div id="log"></div>
+<button id="start" onclick="startConcurrentTest()">
+START CONCURRENT TEST
+</button>
+
+<div id="log">[READY] Waiting for test...</div>
+
+</div>
 
 <script>
 const logBox = document.getElementById("log");
+const startButton = document.getElementById("start");
 
 function log(message) {
+  const time = new Date().toISOString();
+
   logBox.textContent +=
-    `[${new Date().toISOString()}] ${message}\n`;
+    `[${time}] ${message}\n`;
+
   logBox.scrollTop = logBox.scrollHeight;
 }
 
-function triggerScheme(scheme, label) {
-  log("Trigger: " + label);
+function dispatchScheme(scheme, label) {
+  log("Dispatching: " + label);
 
   const link = document.createElement("a");
+
   link.href = scheme;
-  link.style.display = "none";
+  link.hidden = true;
 
   document.body.appendChild(link);
   link.click();
   link.remove();
+
+  log("Request dispatched: " + label);
 }
 
-function singleTest() {
-  triggerScheme("facetime://", "FaceTime");
-}
+function startConcurrentTest() {
+  if (startButton.disabled) return;
 
-function raceTest() {
-  log("Starting controlled concurrency test");
+  startButton.disabled = true;
 
-  // Two independent navigation requests.
-  setTimeout(() => {
-    triggerScheme("facetime://", "FaceTime");
-  }, 0);
-
-  setTimeout(() => {
-    triggerScheme("x-apple.systempreferences:", "System Settings");
-  }, 0);
-
-  log("Both requests scheduled");
-}
-
-function repeatTest() {
-  log("Starting repeated test");
-
-  let count = 0;
-
-  const interval = setInterval(() => {
-    if (count >= 3) {
-      clearInterval(interval);
-      log("Test completed");
-      return;
-    }
-
-    triggerScheme("facetime://", "FaceTime #" + (count + 1));
-    count++;
-  }, 1500);
-}
-
-function clearLog() {
   logBox.textContent = "";
+  log("=== CONCURRENT TEST START ===");
+
+  const startTime = performance.now();
+
+  // Dispatch both requests in the same task.
+  dispatchScheme("photobooth://", "Photo Booth");
+
+  dispatchScheme(
+    "x-apple.systempreferences:",
+    "System Settings"
+  );
+
+  const elapsed = (
+    performance.now() - startTime
+  ).toFixed(3);
+
+  log("Dispatch duration: " + elapsed + " ms");
+
+  log("=== REQUESTS DISPATCHED ===");
+  log("Verify actual application behavior manually.");
+
+  startButton.disabled = false;
 }
 </script>
 
