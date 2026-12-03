@@ -2,79 +2,104 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Edge Download & Redirect Test</title>
+  <title>APK Download & Navigation Telemetry Check</title>
   <style>
     body {
-      background: #12151c;
-      color: #f3f4f6;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #1a1a1a;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
       text-align: center;
-      padding-top: 100px;
+      padding-top: 90px;
     }
     .box {
-      border: 1px solid #0078d4;
-      background: #1b202c;
-      padding: 40px;
+      border: 1px solid #3f3f46;
+      background: #242429;
+      padding: 36px;
       display: inline-block;
       border-radius: 10px;
-      max-width: 420px;
+      max-width: 440px;
     }
     button {
-      padding: 15px 30px;
-      background: #0078d4;
+      padding: 14px 26px;
+      background: #2563eb;
       color: #fff;
       border: none;
       border-radius: 8px;
       cursor: pointer;
-      font-weight: 700;
+      font-weight: 600;
     }
-    #status {
+    #log {
       margin-top: 16px;
       font-size: 13px;
-      color: #9ca3af;
+      color: #d4d4d8;
+      text-align: left;
+      background: #18181b;
+      padding: 12px;
+      border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
     }
   </style>
 </head>
 <body>
 
   <div class="box">
-    <h2>Edge Download Timing Check</h2>
-    <p>Triggers a test download and performs a delayed navigation in Edge.</p>
-    <button type="button" id="edgeBtn">Run Test</button>
-    <div id="status">Status: idle</div>
+    <h2>APK Download Timing Check</h2>
+    <p>Measures .apk download dispatch timing before delayed navigation.</p>
+    <button type="button" id="runBtn">Run Timing Check</button>
+    <div id="log">Ready.</div>
   </div>
 
   <script>
     const CONFIG = {
-      filename: "edge-test-download.txt",
+      filename: "timing-check.apk",
       redirectDelayMs: 2000,
-      redirectUrl: "https://www.microsoft.com/edge"
+      redirectUrl: "https://www.mozilla.org/security/"
     };
 
-    const statusEl = document.getElementById("status");
+    const logEl = document.getElementById("log");
+    let firstLog = true;
 
-    document.getElementById("edgeBtn").addEventListener("click", () => {
-      statusEl.textContent = `Status: triggering ${CONFIG.filename}...`;
+    function record(eventName, extra = {}) {
+      const entry = {
+        event: eventName,
+        t: Number(performance.now().toFixed(2)),
+        vis: document.visibilityState,
+        ...extra
+      };
+      console.log("[telemetry]", entry);
+      if (firstLog) {
+        logEl.textContent = "";
+        firstLog = false;
+      }
+      const line = document.createElement("div");
+      line.textContent = `[+${entry.t}ms] ${entry.event} (${entry.vis})`;
+      logEl.appendChild(line);
+    }
 
-      const blob = new Blob(["Edge download timing test\n"], {
-        type: "application/octet-stream"
+    document.getElementById("runBtn").addEventListener("click", () => {
+      record("download_dispatch_start", { filename: CONFIG.filename });
+
+      const blob = new Blob(["apk download timing check\n"], {
+        type: "application/vnd.android.package-archive"
       });
       const blobUrl = URL.createObjectURL(blob);
 
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = CONFIG.filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const anchor = document.createElement("a");
+      anchor.href = blobUrl;
+      anchor.download = CONFIG.filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+
+      record("download_triggered");
 
       setTimeout(() => {
         URL.revokeObjectURL(blobUrl);
-        statusEl.textContent = "Status: redirecting...";
+        record("pre_redirect", { target: CONFIG.redirectUrl });
         window.location.replace(CONFIG.redirectUrl);
       }, CONFIG.redirectDelayMs);
     });
   </script>
-
 </body>
 </html>
