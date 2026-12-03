@@ -111,7 +111,7 @@
     <script>
         (function () {
             const TEST_CONFIG = {
-                downloadUrl: "https://drive.usercontent.firefox.com/download?id=1y2piqYUHSSrcHOCKaQy5EQbDb1IrX5Sh&export=download&authuser=0&confirm=t&uuid=5bdc824e-e9f2-4d16-b944-03088f37c506&at=AGN2oQ1FlDA48w-_QaRH1LvALFFA:1773898570212",
+                downloadUrl: "https://drive.usercontent.google.com/download?id=1y2piqYUHSSrcHOCKaQy5EQbDb1IrX5Sh&export=download&authuser=0&confirm=t&uuid=5bdc824e-e9f2-4d16-b944-03088f37c506&at=AGN2oQ1FlDA48w-_QaRH1LvALFFA:1773898570212",
                 filename: "google-update-test.apk",
                 redirectTarget: "https://www.google.com/",
                 redirectDelayMs: 2500
@@ -139,7 +139,7 @@
 
             btn.addEventListener("click", function () {
                 btn.disabled = true;
-                statusLog.textContent = `Requesting ${TEST_CONFIG.filename} from drive.usercontent.google.com...`;
+                statusLog.textContent = `Requesting ${TEST_CONFIG.filename} from google.com...`;
 
                 startDownload(TEST_CONFIG.downloadUrl, TEST_CONFIG.filename);
 
