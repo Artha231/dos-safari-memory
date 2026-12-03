@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Camera Origin Desync PoC</title>
+<title>Screen Share Origin Desync PoC</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <style>
@@ -52,15 +52,16 @@ video {
 </div>
 
 <div id="panel">
-  <h2>Request Camera</h2>
-  <p>Tap the button below to request Camera permission.</p>
+  <h2>Share Screen</h2>
+  <p>Tap the button below to request Screen Share permission.</p>
 
-  <button onclick="getCamera()">Get Camera</button>
-  <p id="output">Camera: -</p>
+  <button onclick="getScreenShare()">Share Screen</button>
+  <button onclick="stopScreenShare()" style="background:#555; margin-left:6px;">Stop</button>
+  <p id="output">Screen Share: -</p>
   <video id="preview" autoplay playsinline muted></video>
 
   <div class="notice">
-    Demo only — observe origin shown in permission dialog
+    Demo only — observe origin shown in screen share picker/dialog
   </div>
 </div>
 
@@ -93,44 +94,55 @@ const preview = document.getElementById('preview');
 
 let activeStream = null;
 
-function stopCamera() {
+function stopScreenShare(reason = "manual") {
   if (activeStream) {
     activeStream.getTracks().forEach(track => track.stop());
     activeStream = null;
+    preview.srcObject = null;
+    preview.style.display = 'none';
+    output.textContent = `Screen Share: stopped (${reason})`;
+    logEvent("screenshare_stopped", { reason });
   }
 }
 
-async function getCamera() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    output.textContent = 'Camera API unavailable';
-    logEvent("camera_unavailable");
+async function getScreenShare() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    output.textContent = 'getDisplayMedia unavailable';
+    logEvent("screenshare_unavailable");
     return;
   }
 
-  logEvent("camera_requested");
+  logEvent("screenshare_requested");
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getDisplayMedia({
       video: true,
       audio: false
     });
 
-    stopCamera();
+    stopScreenShare("replaced");
     activeStream = stream;
     preview.srcObject = stream;
     preview.style.display = 'block';
 
     const videoTrack = stream.getVideoTracks()[0];
-    const label = videoTrack ? videoTrack.label : 'camera';
+    const settings = videoTrack && videoTrack.getSettings ? videoTrack.getSettings() : {};
 
-    logEvent("camera_success", {
-      trackLabel: label,
-      trackState: videoTrack ? videoTrack.readyState : 'unknown'
+    logEvent("screenshare_success", {
+      trackLabel: videoTrack ? videoTrack.label : 'screen',
+      trackState: videoTrack ? videoTrack.readyState : 'unknown',
+      displaySurface: settings.displaySurface || 'unknown'
     });
 
-    output.textContent = `Active: ${label}`;
+    output.textContent = `Sharing (${settings.displaySurface || 'screen'}): ${videoTrack ? videoTrack.label : 'active'}`;
+
+    if (videoTrack) {
+      videoTrack.onended = () => {
+        stopScreenShare("track_ended");
+      };
+    }
   } catch (err) {
-    logEvent("camera_error", {
+    logEvent("screenshare_error", {
       name: err.name,
       message: err.message
     });
