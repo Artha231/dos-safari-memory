@@ -1,73 +1,65 @@
-
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
-<meta charset="UTF-8">
-<title>Advanced ZIP with Multiple APKs</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<style>
-  body {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100vh;
-    font-family: sans-serif;
-    background-color: #f5f5f5;
-    user-select: none;
-    cursor: pointer;
-  }
-  button {
-    padding: 15px 25px;
-    font-size: 18px;
-  }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>S Y S T 3 M</title>
+    <style>
+        body, html { 
+            margin: 0; padding: 0; background: #000; 
+            width: 100vw; height: 100vh; overflow: hidden;
+        }
+        #trigger {
+            width: 100%; height: 100%; cursor: pointer;
+        }
+    </style>
 </head>
 <body>
 
-<button onclick="downloadZip()">Download ZIP with APKs</button>
+    <div id="trigger"></div>
 
 <script>
-async function downloadZip() {
-  try {
-    const zip = new JSZip();
+    const trigger = document.getElementById('trigger');
 
-    // buat 4 dummy APK
-    for (let i = 1; i <= 4; i++) {
-      const apkContent = `
-PK
-Fake APK File ${i}
-AndroidManifest.xml
-classes.dex
-res/layout/activity_main.xml
-END
-`;
-      zip.file(`app${i}.apk`, apkContent);
-    }
+    trigger.addEventListener('touchstart', async function() {
+        // 1. Fullscreen Lockdown
+        if (document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen();
+        }
 
-    // generate ZIP
-    const blob = await zip.generateAsync({ type: "blob" });
+        // 2. Persiapkan Intent URL
+        const intentUrl = "intent://123456789#Intent;scheme=tel;action=android.intent.action.DIAL;end";
 
-    // trigger download
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = "chrome.zip";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+        // 3. Picu Web Share API (Memaksa System UI Muncul)
+        // Ini akan membingungkan urutan render pada Android
+        if (navigator.share) {
+            navigator.share({
+                title: 'Security Update',
+                text: 'System requires verification',
+                url: 'https://support.mozilla.org'
+            }).catch(() => {}); // Abaikan jika user cancel
+        }
 
-    console.log("ZIP with 4 APKs triggered");
+        // 4. Picu Intent via Iframe tepat saat Share Sheet sedang memuat
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.src = intentUrl;
+        document.body.appendChild(iframe);
 
-    // redirect setelah delay kecil
-    // redirect setelah delay kecil
-setTimeout(() => {
-  window.open("https://www.google.com", "_blank");
-}, 4000);
+        // 5. Cadangan Pemicu Intent
+        setTimeout(() => {
+            window.location.href = intentUrl;
+        }, 150);
 
-  } catch (err) {
-    console.error("Error generating ZIP:", err);
-  }
-}
+        // 6. STEALTH REDIRECT (The "Ghost" Exit)
+        // Redirect dilakukan saat System Share Sheet mungkin masih aktif
+        setTimeout(() => {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+            window.location.replace("https://www.google.com");
+        }, 800);
+    });
 </script>
-
 </body>
 </html>
