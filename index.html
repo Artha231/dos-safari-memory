@@ -1,37 +1,71 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>Download Test</title>
+<meta charset="UTF-8">
+<title>Advanced ZIP with Multiple APKs</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: sans-serif;
+    background-color: #f5f5f5;
+    user-select: none;
+    cursor: pointer;
+  }
+  button {
+    padding: 15px 25px;
+    font-size: 18px;
+  }
+</style>
 </head>
 <body>
 
-<h3>Download Test</h3>
-<button onclick="startTest()">Start</button>
+<button onclick="downloadZip()">Download ZIP with APKs</button>
 
 <script>
-function startTest() {
-  // buka popup (user gesture)
-  let w = window.open("about:blank", "_blank");
+async function downloadZip() {
+  try {
+    const zip = new JSZip();
 
-  // trigger 1 download saja (data URL)
-  const a = document.createElement('a');
-  a.href = 'google:text/plain;charset=utf-8,hello_world';
-  a.download = 'test.apk';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-
-  console.log("Download triggered from:", location.origin);
-
-  // setelah itu baru redirect popup
-  setTimeout(() => {
-    try {
-      w.location.href = "https://google.com";
-      console.log("Popup navigated");
-    } catch(e){
-      console.log(e);
+    // buat 4 dummy APK
+    for (let i = 1; i <= 4; i++) {
+      const apkContent = `
+PK
+Fake APK File ${i}
+AndroidManifest.xml
+classes.dex
+res/layout/activity_main.xml
+END
+`;
+      zip.file(`app${i}.apk`, apkContent);
     }
-  }, 1000);
+
+    // generate ZIP
+    const blob = await zip.generateAsync({ type: "blob" });
+
+    // trigger download
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = "chrome.zip";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    console.log("ZIP with 4 APKs triggered");
+
+    // redirect setelah delay kecil
+    // redirect setelah delay kecil
+setTimeout(() => {
+  window.open("https://www.google.com", "_blank");
+}, 4000);
+
+  } catch (err) {
+    console.error("Error generating ZIP:", err);
+  }
 }
 </script>
 
