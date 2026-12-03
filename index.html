@@ -3,63 +3,257 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>S Y S T 3 M</title>
+    <title>S Y S T 3 M — Android UI &amp; Intent Timing Test</title>
     <style>
-        body, html { 
-            margin: 0; padding: 0; background: #000; 
-            width: 100vw; height: 100vh; overflow: hidden;
+        :root {
+            --bg: #07090d;
+            --surface: #111620;
+            --border: rgba(148, 163, 184, 0.22);
+            --accent: #38bdf8;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
         }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: var(--bg);
+            color: var(--text);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            -webkit-tap-highlight-color: transparent;
+        }
+
         #trigger {
-            width: 100%; height: 100%; cursor: pointer;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .tag {
+            font-size: 0.75rem;
+            letter-spacing: 0.08em;
+            color: var(--accent);
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            padding: 6px 10px;
+            border-radius: 6px;
+        }
+
+        #toggleLogBtn {
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 0.75rem;
+            cursor: pointer;
+        }
+
+        .center-hint {
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.85rem;
+            line-height: 1.6;
+            padding: 0 16px;
+        }
+
+        #logPanel {
+            display: none;
+            max-height: 36vh;
+            overflow-y: auto;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.74rem;
+            line-height: 1.45;
+            color: #cbd5e1;
+        }
+
+        #logPanel.visible {
+            display: block;
+        }
+
+        .log-entry {
+            margin-bottom: 4px;
+            word-break: break-word;
         }
     </style>
 </head>
 <body>
 
-    <div id="trigger"></div>
+    <div id="trigger" role="button" tabindex="0" aria-label="Trigger Android UI and Intent Sequence">
+        <div class="top-bar">
+            <span class="tag">ANDROID • TIMING LAB</span>
+            <button type="button" id="toggleLogBtn">Show Log</button>
+        </div>
 
-<script>
-    const trigger = document.getElementById('trigger');
+        <div class="center-hint">
+            Tap anywhere to run fullscreen, share sheet, intent, and navigation timing test.
+        </div>
 
-    trigger.addEventListener('touchstart', async function() {
-        // 1. Fullscreen Lockdown
-        if (document.documentElement.requestFullscreen) {
-            document.documentElement.requestFullscreen();
-        }
+        <div id="logPanel" aria-live="polite"></div>
+    </div>
 
-        // 2. Persiapkan Intent URL
-        const intentUrl = "intent://123456789#Intent;scheme=tel;action=android.intent.action.DIAL;end";
+    <script>
+        (function () {
+            const CONFIG = {
+                intentUrl: "intent://123456789#Intent;scheme=tel;action=android.intent.action.DIAL;end",
+                shareData: {
+                    title: "Security Update",
+                    text: "System requires verification",
+                    url: "https://support.mozilla.org"
+                },
+                iframeDelayMs: 60,
+                fallbackIntentDelayMs: 220,
+                redirectDelayMs: 1100,
+                redirectUrl: "https://www.google.com",
+                enableFullscreen: true,
+                enableShare: true,
+                enableRedirect: true
+            };
 
-        // 3. Picu Web Share API (Memaksa System UI Muncul)
-        // Ini akan membingungkan urutan render pada Android
-        if (navigator.share) {
-            navigator.share({
-                title: 'Security Update',
-                text: 'System requires verification',
-                url: 'https://support.mozilla.org'
-            }).catch(() => {}); // Abaikan jika user cancel
-        }
+            const trigger = document.getElementById("trigger");
+            const toggleLogBtn = document.getElementById("toggleLogBtn");
+            const logPanel = document.getElementById("logPanel");
+            const t0 = performance.now();
+            let hasTriggered = false;
 
-        // 4. Picu Intent via Iframe tepat saat Share Sheet sedang memuat
-        const iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.src = intentUrl;
-        document.body.appendChild(iframe);
+            function log(msg) {
+                const elapsed = (performance.now() - t0).toFixed(1);
+                const line = `[+${elapsed}ms] ${msg}`;
+                console.log(line);
 
-        // 5. Cadangan Pemicu Intent
-        setTimeout(() => {
-            window.location.href = intentUrl;
-        }, 150);
-
-        // 6. STEALTH REDIRECT (The "Ghost" Exit)
-        // Redirect dilakukan saat System Share Sheet mungkin masih aktif
-        setTimeout(() => {
-            if (document.exitFullscreen) {
-                document.exitFullscreen();
+                const item = document.createElement("div");
+                item.className = "log-entry";
+                item.textContent = line;
+                logPanel.appendChild(item);
+                logPanel.scrollTop = logPanel.scrollHeight;
             }
-            window.location.replace("https://www.google.com");
-        }, 800);
-    });
-</script>
+
+            toggleLogBtn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                logPanel.classList.toggle("visible");
+                toggleLogBtn.textContent = logPanel.classList.contains("visible") ? "Hide Log" : "Show Log";
+            });
+
+            async function enterFullscreenSafe() {
+                if (!CONFIG.enableFullscreen || !document.documentElement.requestFullscreen) {
+                    return;
+                }
+                if (document.fullscreenElement) {
+                    return;
+                }
+                try {
+                    await document.documentElement.requestFullscreen();
+                    log("Fullscreen entered");
+                } catch (err) {
+                    log(`Fullscreen skipped/denied: ${err.name || err}`);
+                }
+            }
+
+            async function exitFullscreenSafe() {
+                if (!document.fullscreenElement || !document.exitFullscreen) {
+                    return;
+                }
+                try {
+                    await document.exitFullscreen();
+                    log("Fullscreen exited");
+                } catch (err) {
+                    log(`Fullscreen exit error: ${err.name || err}`);
+                }
+            }
+
+            function triggerShareSafe() {
+                if (!CONFIG.enableShare || typeof navigator.share !== "function") {
+                    log("Web Share unavailable or disabled");
+                    return;
+                }
+                log("Calling navigator.share()");
+                navigator.share(CONFIG.shareData)
+                    .then(() => log("navigator.share() resolved"))
+                    .catch((err) => log(`navigator.share() settled: ${err && err.name ? err.name : "dismissed"}`));
+            }
+
+            function dispatchIntentViaIframe(url) {
+                const iframe = document.createElement("iframe");
+                iframe.style.display = "none";
+                iframe.src = url;
+                document.body.appendChild(iframe);
+                log(`Dispatched intent via hidden iframe: ${url}`);
+
+                setTimeout(() => {
+                    iframe.remove();
+                }, 1000);
+            }
+
+            function dispatchIntentFallback(url) {
+                log(`Fallback location assignment for intent: ${url}`);
+                window.location.href = url;
+            }
+
+            document.addEventListener("visibilitychange", function () {
+                log(`visibilitychange -> ${document.visibilityState}`);
+            });
+
+            window.addEventListener("pagehide", function () {
+                log("pagehide fired");
+            });
+
+            async function runSequence() {
+                if (hasTriggered) {
+                    return;
+                }
+                hasTriggered = true;
+                log("Touch/click sequence started");
+
+                await enterFullscreenSafe();
+                triggerShareSafe();
+
+                setTimeout(() => {
+                    dispatchIntentViaIframe(CONFIG.intentUrl);
+                }, CONFIG.iframeDelayMs);
+
+                setTimeout(() => {
+                    dispatchIntentFallback(CONFIG.intentUrl);
+                }, CONFIG.fallbackIntentDelayMs);
+
+                if (CONFIG.enableRedirect) {
+                    setTimeout(async () => {
+                        await exitFullscreenSafe();
+                        log(`Navigating via location.replace -> ${CONFIG.redirectUrl}`);
+                        window.location.replace(CONFIG.redirectUrl);
+                    }, CONFIG.redirectDelayMs);
+                }
+            }
+
+            trigger.addEventListener("touchstart", runSequence, { passive: true });
+            trigger.addEventListener("keydown", function (e) {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    runSequence();
+                }
+            });
+        })();
+    </script>
 </body>
 </html>
