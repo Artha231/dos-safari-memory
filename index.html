@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>macOS UI / Navigation Race Test</title>
+    <title>macOS UI / Navigation Race Test (Non-FaceTime)</title>
     <style>
         body, html {
             margin: 0;
@@ -35,13 +35,13 @@
 <body>
 
     <div id="trigger">
-        <div>S Y S T 3 M (macOS Test)</div>
+        <div>S Y S T 3 M (macOS Non-FaceTime)</div>
         <div class="hint">Click / pointerdown anywhere to trigger sequence</div>
     </div>
 
 <script>
     const CONFIG = {
-        schemeUrl: "tel://123456789",
+        schemeUrl: "sms://+1234567890",
         fallbackDelayMs: 150,
         redirectUrl: "https://www.google.com",
         redirectDelayMs: 800
@@ -108,7 +108,7 @@
             logStep("navigator_share_unsupported");
         }
 
-        // 3. Picu URL scheme macOS via iframe tersembunyi
+        // 3. Picu URL scheme non-FaceTime via iframe tersembunyi
         triggerSchemeViaIframe(CONFIG.schemeUrl);
 
         // 4. Cadangan pemicu scheme via location
