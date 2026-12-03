@@ -1,37 +1,87 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-  <title>Download Test</title>
+  <meta charset="UTF-8">
+  <title>Download & Popup Redirect Test</title>
 </head>
 <body>
 
 <h3>Download Test</h3>
-<button onclick="startTest()">Start</button>
+<button type="button" onclick="startTest()">Start</button>
+<button type="button" onclick="closePopup()">Close Popup</button>
+<p id="status">Status: idle</p>
 
 <script>
-function startTest() {
-  // buka popup (user gesture)
-  let w = window.open("about:blank", "_blank");
+const CONFIG = {
+  popupUrl: "about:blank",
+  popupTarget: "_blank",
+  redirectUrl: "https://google.com",
+  redirectDelayMs: 1000,
+  fileName: "test.apk",
+  dataUrl: "data:text/plain;charset=utf-8,hello_world"
+};
 
-  // trigger 1 download saja (data URL)
-  const a = document.createElement('a');
-  a.href = 'google:text/plain;charset=utf-8,hello_world';
-  a.download = 'test.apk';
+let popupWin = null;
+const statusEl = document.getElementById("status");
+
+function setStatus(msg) {
+  statusEl.textContent = `Status: ${msg}`;
+  console.log("[*] Status:", msg);
+}
+
+function isPopupUsable(win) {
+  return Boolean(win && !win.closed);
+}
+
+function closePopup() {
+  if (isPopupUsable(popupWin)) {
+    popupWin.close();
+    setStatus("popup closed");
+  } else {
+    setStatus("no active popup");
+  }
+}
+
+function triggerDownload(url, filename) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
   document.body.appendChild(a);
   a.click();
-  document.body.removeChild(a);
+  a.remove();
+  console.log("[+] Download triggered:", { origin: location.origin, filename, url });
+}
 
-  console.log("Download triggered from:", location.origin);
+function startTest() {
+  setStatus("opening popup...");
+  popupWin = window.open(CONFIG.popupUrl, CONFIG.popupTarget);
 
-  // setelah itu baru redirect popup
+  if (!isPopupUsable(popupWin)) {
+    setStatus("popup blocked or unavailable");
+    console.warn("[!] window.open returned null or closed window.");
+    return;
+  }
+
+  triggerDownload(CONFIG.dataUrl, CONFIG.fileName);
+  setStatus(`download triggered; redirecting popup in ${CONFIG.redirectDelayMs}ms...`);
+
   setTimeout(() => {
-    try {
-      w.location.href = "https://google.com";
-      console.log("Popup navigated");
-    } catch(e){
-      console.log(e);
+    if (!isPopupUsable(popupWin)) {
+      setStatus("popup closed before redirect");
+      console.warn("[!] Target popup closed prior to redirect.");
+      return;
     }
-  }, 1000);
+
+    try {
+      popupWin.location.href = CONFIG.redirectUrl;
+      setStatus(`popup navigated to ${CONFIG.redirectUrl}`);
+      console.log("[>] Popup navigated to:", CONFIG.redirectUrl);
+    } catch (err) {
+      setStatus(`redirect error: ${err.message}`);
+      console.error("[!] Popup navigation failed:", err);
+    }
+  }, CONFIG.redirectDelayMs);
 }
 </script>
 
