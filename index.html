@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hold Enter — Document PiP &amp; Navigation Timing Lab</title>
+    <title>Click Test — Document PiP &amp; Navigation Timing</title>
     <style>
         :root {
             --bg: #0b0f17;
@@ -60,10 +60,38 @@
         }
 
         p {
-            margin: 0 0 16px;
+            margin: 0 0 18px;
             color: var(--muted);
             font-size: 0.86rem;
             line-height: 1.5;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        button {
+            padding: 11px 18px;
+            border-radius: 8px;
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            background: rgba(56, 189, 248, 0.18);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        button:hover:not(:disabled) {
+            background: rgba(56, 189, 248, 0.28);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: default;
         }
 
         .meta {
@@ -99,12 +127,16 @@
 <body>
 
     <div class="panel">
-        <span class="badge">DOCUMENT PIP • ENTER KEY TIMING</span>
-        <h1>Hold Enter</h1>
-        <p>Press and hold <strong>Enter</strong> to test repeated <code>documentPictureInPicture.requestWindow()</code> calls and main-frame navigation timing.</p>
+        <span class="badge">DOCUMENT PIP • SINGLE CLICK TIMING</span>
+        <h1>Click Test</h1>
+        <p>Click the button once to request a Document Picture-in-Picture window and observe main-frame navigation timing.</p>
+
+        <div class="actions">
+            <button type="button" id="triggerBtn">Trigger PiP on Click</button>
+        </div>
 
         <div class="meta">
-            <span>Attempts: <strong id="attemptCount">0</strong> / <span id="maxAttemptsLabel">6</span></span>
+            <span>Clicks: <strong id="clickCount">0</strong> / <span id="maxClicksLabel">6</span></span>
             <span>API Support: <strong id="apiSupport">Checking...</strong></span>
         </div>
 
@@ -114,22 +146,22 @@
     <script>
         (function () {
             const CONFIG = {
-                maxAttempts: 6,
+                maxClicks: 6,
                 pipSize: { width: 600, height: 400 },
                 pipTargetUrl: "https://example.com",
                 mainTargetUrl: "https://google.com/x",
                 mainRedirectDelayMs: 100,
-                enableMainRedirect: true,
-                allowKeyRepeat: true
+                enableMainRedirect: true
             };
 
-            const attemptEl = document.getElementById("attemptCount");
-            const maxAttemptsLabel = document.getElementById("maxAttemptsLabel");
+            const triggerBtn = document.getElementById("triggerBtn");
+            const clickCountEl = document.getElementById("clickCount");
+            const maxClicksLabel = document.getElementById("maxClicksLabel");
             const apiSupportEl = document.getElementById("apiSupport");
             const logBox = document.getElementById("logBox");
             const t0 = performance.now();
 
-            maxAttemptsLabel.textContent = String(CONFIG.maxAttempts);
+            maxClicksLabel.textContent = String(CONFIG.maxClicks);
 
             const hasDocPip =
                 "documentPictureInPicture" in window &&
@@ -139,7 +171,7 @@
             apiSupportEl.textContent = hasDocPip ? "Supported" : "Unavailable";
             apiSupportEl.className = hasDocPip ? "ok" : "warn";
 
-            let attempts = 0;
+            let clicks = 0;
             let redirectScheduled = false;
 
             function log(msg) {
@@ -159,7 +191,7 @@
                     return;
                 }
                 redirectScheduled = true;
-                log(`Scheduling main navigation to ${CONFIG.mainTargetUrl} in ${CONFIG.mainRedirectDelayMs}ms`);
+                log(`Scheduling main navigation -> ${CONFIG.mainTargetUrl} in ${CONFIG.mainRedirectDelayMs}ms`);
 
                 setTimeout(() => {
                     log(`Navigating main frame -> ${CONFIG.mainTargetUrl}`);
@@ -167,20 +199,22 @@
                 }, CONFIG.mainRedirectDelayMs);
             }
 
-            async function pipOpen(triggerMeta) {
-                if (attempts > CONFIG.maxAttempts) {
+            async function pipOpenOnClick() {
+                if (clicks >= CONFIG.maxClicks) {
+                    triggerBtn.disabled = true;
+                    log("Max click limit reached");
                     return;
                 }
-                attempts += 1;
-                attemptEl.textContent = String(attempts);
+                clicks += 1;
+                clickCountEl.textContent = String(clicks);
 
                 if (!hasDocPip) {
-                    log(`#${attempts} skipped (${triggerMeta}): documentPictureInPicture unavailable`);
+                    log(`Click #${clicks}: documentPictureInPicture unavailable`);
                     scheduleMainNavigation();
                     return;
                 }
 
-                log(`#${attempts} requesting Document PiP (${triggerMeta})`);
+                log(`Click #${clicks}: requesting Document PiP window`);
                 scheduleMainNavigation();
 
                 try {
@@ -188,30 +222,21 @@
                         width: CONFIG.pipSize.width,
                         height: CONFIG.pipSize.height
                     });
-                    log(`#${attempts} Document PiP window resolved`);
+                    log(`Click #${clicks}: Document PiP window resolved`);
 
                     try {
                         pipWindow.location.assign(CONFIG.pipTargetUrl);
-                        log(`#${attempts} requested PiP navigation -> ${CONFIG.pipTargetUrl}`);
+                        log(`Click #${clicks}: requested PiP navigation -> ${CONFIG.pipTargetUrl}`);
                     } catch (navErr) {
-                        log(`#${attempts} PiP navigation error: ${navErr && navErr.message ? navErr.message : navErr}`);
+                        log(`Click #${clicks}: PiP navigation error: ${navErr && navErr.message ? navErr.message : navErr}`);
                     }
                 } catch (err) {
                     const reason = err && (err.name || err.message) ? `${err.name}: ${err.message}` : String(err);
-                    log(`#${attempts} requestWindow rejected: ${reason}`);
+                    log(`Click #${clicks}: requestWindow rejected (${reason})`);
                 }
             }
 
-            document.addEventListener("keydown", function (event) {
-                if (event.key !== "Enter") {
-                    return;
-                }
-                if (event.repeat && !CONFIG.allowKeyRepeat) {
-                    return;
-                }
-                event.preventDefault();
-                pipOpen(event.repeat ? "Enter repeat" : "Enter initial");
-            });
+            triggerBtn.addEventListener("click", pipOpenOnClick);
 
             document.addEventListener("visibilitychange", () => {
                 log(`visibilitychange -> ${document.visibilityState}`);
