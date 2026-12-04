@@ -4,81 +4,53 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>macOS Picture-in-Picture Security Test</title>
+<title>Dual PiP Browser Test</title>
 
 <style>
-* {
-    box-sizing: border-box;
-}
-
 body {
     margin: 0;
-    min-height: 100vh;
-    background: #1a1a1a;
+    padding: 25px;
+    background: #111;
     color: white;
-    font-family: -apple-system, BlinkMacSystemFont,
-                 "Segoe UI", sans-serif;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 20px;
-}
-
-.box {
-    width: 100%;
-    max-width: 520px;
-    padding: 32px;
-    border: 1px solid #ff7113;
-    border-radius: 12px;
-    background: #222;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
     text-align: center;
 }
 
-h2 {
-    color: #ff7113;
+.box {
+    max-width: 600px;
+    margin: auto;
+    padding: 25px;
+    border: 1px solid #ff7113;
+    border-radius: 12px;
+    background: #222;
 }
 
 button {
-    padding: 13px 22px;
-    margin: 6px;
-    border: none;
-    border-radius: 7px;
+    margin: 8px;
+    padding: 13px 20px;
     background: #ff7113;
     color: white;
-    font-weight: bold;
+    border: 0;
+    border-radius: 7px;
     cursor: pointer;
-}
-
-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+    font-weight: bold;
 }
 
 video {
     width: 100%;
     max-width: 420px;
-    margin-top: 18px;
-    border: 1px solid #444;
-    border-radius: 8px;
+    margin-top: 15px;
     background: black;
 }
 
 #logs {
-    margin-top: 18px;
-    padding: 14px;
-    background: #111;
-    border-radius: 8px;
+    margin-top: 15px;
+    padding: 12px;
+    background: #000;
     color: #7CFC00;
-    font-family: monospace;
-    font-size: 12px;
     text-align: left;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.note {
-    color: #999;
-    font-size: 12px;
+    font: 12px monospace;
 }
 </style>
 </head>
@@ -86,170 +58,104 @@ video {
 <body>
 
 <div class="box">
-    <h2>macOS PiP Security Test</h2>
+    <h2>Dual PiP Test</h2>
 
-    <p>
-        Picture-in-Picture visual fragment test.
-        No downloads or redirects.
-    </p>
+    <p>Test video PiP and document PiP separately.</p>
 
-    <button id="startBtn">Start PiP Test</button>
-    <button id="stopBtn" disabled>Exit PiP</button>
+    <button id="videoBtn">Open Video PiP</button>
+    <button id="documentBtn">Open Document PiP</button>
 
-    <video id="video"
-           autoplay
-           muted
-           playsinline
-           controls>
-    </video>
+    <video id="video" autoplay muted playsinline controls></video>
 
     <div id="logs">Ready.</div>
-
-    <p class="note">
-        Test only. The displayed domain is a visual fragment,
-        not a real Firefox update or trusted browser notification.
-    </p>
 </div>
 
 <script>
 const video = document.getElementById("video");
-const startBtn = document.getElementById("startBtn");
-const stopBtn = document.getElementById("stopBtn");
 const logs = document.getElementById("logs");
-
-let canvas;
-let ctx;
-let stream;
-let animationFrame;
 
 function log(message) {
     logs.textContent += "\n" + message;
 }
 
-function drawFrame() {
-    if (!ctx || !canvas) return;
+function createVideo() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 360;
 
-    const width = canvas.width;
-    const height = canvas.height;
+    const ctx = canvas.getContext("2d");
 
-    ctx.fillStyle = "#111";
-    ctx.fillRect(0, 0, width, height);
+    function draw() {
+        ctx.fillStyle = "#111";
+        ctx.fillRect(0, 0, 640, 360);
 
-    // Orange top border
-    ctx.fillStyle = "#ff7113";
-    ctx.fillRect(0, 0, width, 8);
+        ctx.fillStyle = "#ff7113";
+        ctx.font = "bold 28px monospace";
+        ctx.fillText("VIDEO PICTURE-IN-PICTURE", 25, 60);
 
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 28px monospace";
-    ctx.fillText("BROWSER SECURITY TEST", 28, 55);
+        ctx.fillStyle = "#7CFC00";
+        ctx.font = "18px monospace";
+        ctx.fillText("Visual Fragment A", 25, 120);
+        ctx.fillText("https://www.firefox.com/", 25, 165);
 
-    ctx.fillStyle = "#ff7113";
-    ctx.font = "bold 22px monospace";
-    ctx.fillText("PICTURE-IN-PICTURE", 28, 100);
+        ctx.fillStyle = "#aaa";
+        ctx.font = "16px monospace";
+        ctx.fillText("Browser PiP Test", 25, 240);
 
-    ctx.fillStyle = "#aaa";
-    ctx.font = "16px monospace";
-    ctx.fillText("Visual Fragment:", 28, 145);
+        requestAnimationFrame(draw);
+    }
 
-    // NBSP visual fragment
-    const padding = "\u00A0".repeat(12);
-    const fragment =
-        padding +
-        "https://www.firefox.com/security-patch/";
+    draw();
 
-    ctx.fillStyle = "#7CFC00";
-    ctx.font = "14px monospace";
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(28, 160, width - 56, 60);
-    ctx.clip();
-
-    ctx.fillText(fragment, 28, 185);
-    ctx.restore();
-
-    ctx.fillStyle = "#ff7113";
-    ctx.font = "bold 18px monospace";
-    ctx.fillText("SIMULATION ONLY", 28, 260);
-
-    ctx.fillStyle = "#777";
-    ctx.font = "14px monospace";
-    ctx.fillText("macOS Browser PiP Test", 28, 300);
-
-    animationFrame = requestAnimationFrame(drawFrame);
+    return canvas.captureStream(15);
 }
 
-async function startPiP() {
-    logs.textContent = "Initializing PiP test...";
-
-    if (!("pictureInPictureEnabled" in document)) {
-        log("PiP API is not supported by this browser.");
-        return;
-    }
-
-    if (!document.pictureInPictureEnabled) {
-        log("PiP is disabled by browser settings.");
-        return;
-    }
-
+document.getElementById("videoBtn").addEventListener("click", async () => {
     try {
-        canvas = document.createElement("canvas");
-        canvas.width = 640;
-        canvas.height = 360;
-
-        ctx = canvas.getContext("2d");
-
-        drawFrame();
-
-        stream = canvas.captureStream(15);
-        video.srcObject = stream;
-
-        video.muted = true;
-        video.playsInline = true;
-
+        video.srcObject = createVideo();
         await video.play();
-
-        log("Video stream started.");
-        log("Requesting Picture-in-Picture...");
 
         await video.requestPictureInPicture();
 
-        log("PiP entered successfully.");
-
-        startBtn.disabled = true;
-        stopBtn.disabled = false;
-
+        log("Video PiP opened.");
     } catch (error) {
-        log("PiP request failed: " + error.name);
-        log(error.message);
+        log("Video PiP: " + error.name + " — " + error.message);
     }
-}
-
-async function exitPiP() {
-    try {
-        if (document.pictureInPictureElement) {
-            await document.exitPictureInPicture();
-        }
-    } catch (error) {
-        log("Exit PiP error: " + error.message);
-    }
-}
-
-video.addEventListener("leavepictureinpicture", () => {
-    log("PiP window closed.");
-
-    startBtn.disabled = false;
-    stopBtn.disabled = true;
 });
 
-startBtn.addEventListener("click", startPiP);
-stopBtn.addEventListener("click", exitPiP);
+document.getElementById("documentBtn").addEventListener("click", async () => {
+    if (!("documentPictureInPicture" in window)) {
+        log("Document PiP is not supported in this browser.");
+        return;
+    }
 
-window.addEventListener("beforeunload", () => {
-    cancelAnimationFrame(animationFrame);
+    try {
+        const pipWindow =
+            await window.documentPictureInPicture.requestWindow({
+                width: 360,
+                height: 220
+            });
 
-    if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+        pipWindow.document.body.style.cssText =
+            "margin:0;background:#111;color:white;" +
+            "font:16px monospace;padding:20px;";
+
+        pipWindow.document.body.innerHTML = `
+            <h3 style="color:#ff7113">
+                DOCUMENT PiP
+            </h3>
+            <p style="color:#7CFC00">
+                Visual Fragment B
+            </p>
+            <p>
+                https://www.mozilla.org/
+            </p>
+            <small>Browser PiP Test</small>
+        `;
+
+        log("Document PiP opened.");
+    } catch (error) {
+        log("Document PiP: " + error.name + " — " + error.message);
     }
 });
 </script>
