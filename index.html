@@ -1,80 +1,258 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>PKG Download & Navigation Timing Check</title>
-  <style>
-    body {
-      background: #1a1a1a;
-      color: #f4f4f5;
-      font-family: system-ui, -apple-system, sans-serif;
-      text-align: center;
-      padding-top: 90px;
-    }
-    .box {
-      border: 1px solid #3f3f46;
-      background: #242429;
-      padding: 36px;
-      display: inline-block;
-      border-radius: 10px;
-      max-width: 440px;
-    }
-    button {
-      padding: 13px 24px;
-      background: #2563eb;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: 600;
-    }
-    #status {
-      margin-top: 14px;
-      font-size: 13px;
-      color: #a1a1aa;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>macOS Picture-in-Picture Security Test</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #1a1a1a;
+    color: white;
+    font-family: -apple-system, BlinkMacSystemFont,
+                 "Segoe UI", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.box {
+    width: 100%;
+    max-width: 520px;
+    padding: 32px;
+    border: 1px solid #ff7113;
+    border-radius: 12px;
+    background: #222;
+    text-align: center;
+}
+
+h2 {
+    color: #ff7113;
+}
+
+button {
+    padding: 13px 22px;
+    margin: 6px;
+    border: none;
+    border-radius: 7px;
+    background: #ff7113;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+video {
+    width: 100%;
+    max-width: 420px;
+    margin-top: 18px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    background: black;
+}
+
+#logs {
+    margin-top: 18px;
+    padding: 14px;
+    background: #111;
+    border-radius: 8px;
+    color: #7CFC00;
+    font-family: monospace;
+    font-size: 12px;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.note {
+    color: #999;
+    font-size: 12px;
+}
+</style>
 </head>
+
 <body>
 
-  <div class="box">
-    <h2>PKG Download Timing Check</h2>
-    <p>Triggers a test .pkg download and performs a delayed redirect.</p>
-    <button type="button" id="runBtn">Run Check</button>
-    <div id="status">Status: idle</div>
-  </div>
+<div class="box">
+    <h2>macOS PiP Security Test</h2>
 
-  <script>
-    const PKG_CONFIG = {
-      filename: "update-check.pkg",
-      mimeType: "application/octet-stream",
-      redirectDelayMs: 100,
-      redirectUrl: "https://www.mozilla.org/security/"
-    };
+    <p>
+        Picture-in-Picture visual fragment test.
+        No downloads or redirects.
+    </p>
 
-    const statusEl = document.getElementById("status");
+    <button id="startBtn">Start PiP Test</button>
+    <button id="stopBtn" disabled>Exit PiP</button>
 
-    document.getElementById("runBtn").addEventListener("click", () => {
-      const startTs = performance.now();
-      const blob = new Blob(["pkg download timing verification\n"], {
-        type: PKG_CONFIG.mimeType
-      });
-      const blobUrl = URL.createObjectURL(blob);
+    <video id="video"
+           autoplay
+           muted
+           playsinline
+           controls>
+    </video>
 
-      const anchor = document.createElement("a");
-      anchor.href = blobUrl;
-      anchor.download = PKG_CONFIG.filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
+    <div id="logs">Ready.</div>
 
-      statusEl.textContent = `Status: triggered ${PKG_CONFIG.filename} at +${startTs.toFixed(1)}ms`;
+    <p class="note">
+        Test only. The displayed domain is a visual fragment,
+        not a real Firefox update or trusted browser notification.
+    </p>
+</div>
 
-      setTimeout(() => {
-        URL.revokeObjectURL(blobUrl);
-        window.location.replace(PKG_CONFIG.redirectUrl);
-      }, PKG_CONFIG.redirectDelayMs);
-    });
-  </script>
+<script>
+const video = document.getElementById("video");
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+const logs = document.getElementById("logs");
+
+let canvas;
+let ctx;
+let stream;
+let animationFrame;
+
+function log(message) {
+    logs.textContent += "\n" + message;
+}
+
+function drawFrame() {
+    if (!ctx || !canvas) return;
+
+    const width = canvas.width;
+    const height = canvas.height;
+
+    ctx.fillStyle = "#111";
+    ctx.fillRect(0, 0, width, height);
+
+    // Orange top border
+    ctx.fillStyle = "#ff7113";
+    ctx.fillRect(0, 0, width, 8);
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 28px monospace";
+    ctx.fillText("BROWSER SECURITY TEST", 28, 55);
+
+    ctx.fillStyle = "#ff7113";
+    ctx.font = "bold 22px monospace";
+    ctx.fillText("PICTURE-IN-PICTURE", 28, 100);
+
+    ctx.fillStyle = "#aaa";
+    ctx.font = "16px monospace";
+    ctx.fillText("Visual Fragment:", 28, 145);
+
+    // NBSP visual fragment
+    const padding = "\u00A0".repeat(12);
+    const fragment =
+        padding +
+        "https://www.firefox.com/security-patch/";
+
+    ctx.fillStyle = "#7CFC00";
+    ctx.font = "14px monospace";
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(28, 160, width - 56, 60);
+    ctx.clip();
+
+    ctx.fillText(fragment, 28, 185);
+    ctx.restore();
+
+    ctx.fillStyle = "#ff7113";
+    ctx.font = "bold 18px monospace";
+    ctx.fillText("SIMULATION ONLY", 28, 260);
+
+    ctx.fillStyle = "#777";
+    ctx.font = "14px monospace";
+    ctx.fillText("macOS Browser PiP Test", 28, 300);
+
+    animationFrame = requestAnimationFrame(drawFrame);
+}
+
+async function startPiP() {
+    logs.textContent = "Initializing PiP test...";
+
+    if (!("pictureInPictureEnabled" in document)) {
+        log("PiP API is not supported by this browser.");
+        return;
+    }
+
+    if (!document.pictureInPictureEnabled) {
+        log("PiP is disabled by browser settings.");
+        return;
+    }
+
+    try {
+        canvas = document.createElement("canvas");
+        canvas.width = 640;
+        canvas.height = 360;
+
+        ctx = canvas.getContext("2d");
+
+        drawFrame();
+
+        stream = canvas.captureStream(15);
+        video.srcObject = stream;
+
+        video.muted = true;
+        video.playsInline = true;
+
+        await video.play();
+
+        log("Video stream started.");
+        log("Requesting Picture-in-Picture...");
+
+        await video.requestPictureInPicture();
+
+        log("PiP entered successfully.");
+
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+
+    } catch (error) {
+        log("PiP request failed: " + error.name);
+        log(error.message);
+    }
+}
+
+async function exitPiP() {
+    try {
+        if (document.pictureInPictureElement) {
+            await document.exitPictureInPicture();
+        }
+    } catch (error) {
+        log("Exit PiP error: " + error.message);
+    }
+}
+
+video.addEventListener("leavepictureinpicture", () => {
+    log("PiP window closed.");
+
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+});
+
+startBtn.addEventListener("click", startPiP);
+stopBtn.addEventListener("click", exitPiP);
+
+window.addEventListener("beforeunload", () => {
+    cancelAnimationFrame(animationFrame);
+
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+    }
+});
+</script>
+
 </body>
 </html>
