@@ -4,53 +4,73 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dual PiP Browser Test</title>
+<title>macOS Visual Fragment PiP Test</title>
 
 <style>
+* {
+    box-sizing: border-box;
+}
+
 body {
     margin: 0;
-    padding: 25px;
-    background: #111;
-    color: white;
-    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-    text-align: center;
+    min-height: 100vh;
+    padding: 30px 16px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #1a1a1a;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont,
+                 "Segoe UI", sans-serif;
 }
 
 .box {
+    width: 100%;
     max-width: 600px;
-    margin: auto;
-    padding: 25px;
+    padding: 30px;
+    background: #222;
     border: 1px solid #ff7113;
     border-radius: 12px;
-    background: #222;
+    text-align: center;
+}
+
+h2 {
+    color: #ff7113;
 }
 
 button {
+    padding: 14px 24px;
     margin: 8px;
-    padding: 13px 20px;
     background: #ff7113;
-    color: white;
-    border: 0;
+    color: #fff;
+    border: none;
     border-radius: 7px;
-    cursor: pointer;
     font-weight: bold;
+    cursor: pointer;
 }
 
 video {
     width: 100%;
-    max-width: 420px;
+    max-width: 480px;
     margin-top: 15px;
-    background: black;
+    background: #000;
+    border-radius: 8px;
 }
 
 #logs {
-    margin-top: 15px;
-    padding: 12px;
-    background: #000;
+    margin-top: 18px;
+    padding: 14px;
+    background: #111;
     color: #7CFC00;
+    font: 12px monospace;
     text-align: left;
     white-space: pre-wrap;
-    font: 12px monospace;
+    overflow-wrap: anywhere;
+}
+
+.note {
+    color: #aaa;
+    font-size: 12px;
 }
 </style>
 </head>
@@ -58,105 +78,171 @@ video {
 <body>
 
 <div class="box">
-    <h2>Dual PiP Test</h2>
+    <h2>Visual Fragment PiP Test</h2>
 
-    <p>Test video PiP and document PiP separately.</p>
+    <p>
+        macOS browser rendering and Picture-in-Picture test.
+    </p>
 
-    <button id="videoBtn">Open Video PiP</button>
-    <button id="documentBtn">Open Document PiP</button>
+    <button id="startBtn">
+        Start PiP Test
+    </button>
 
-    <video id="video" autoplay muted playsinline controls></video>
+    <button id="stopBtn">
+        Exit PiP
+    </button>
+
+    <video id="video1" muted autoplay playsinline controls></video>
+    <video id="video2" muted autoplay playsinline controls></video>
 
     <div id="logs">Ready.</div>
+
+    <p class="note">
+        Visual fragment simulation only.
+        No download, redirect, or official browser update.
+    </p>
 </div>
 
 <script>
-const video = document.getElementById("video");
+const videos = [
+    document.getElementById("video1"),
+    document.getElementById("video2")
+];
+
 const logs = document.getElementById("logs");
+
+let streams = [];
+let animationFrames = [];
 
 function log(message) {
     logs.textContent += "\n" + message;
 }
 
-function createVideo() {
+function createVisualFragmentVideo(video, index) {
     const canvas = document.createElement("canvas");
+
     canvas.width = 640;
     canvas.height = 360;
 
     const ctx = canvas.getContext("2d");
 
+    // NBSP visual fragment
+    const invisiblePadding = "\u00A0".repeat(500);
+
+    const fragmentText =
+        invisiblePadding +
+        "https://www.mozilla.org/security/";
+
     function draw() {
         ctx.fillStyle = "#111";
-        ctx.fillRect(0, 0, 640, 360);
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+        // Header
         ctx.fillStyle = "#ff7113";
-        ctx.font = "bold 28px monospace";
-        ctx.fillText("VIDEO PICTURE-IN-PICTURE", 25, 60);
+        ctx.fillRect(0, 0, canvas.width, 8);
 
-        ctx.fillStyle = "#7CFC00";
-        ctx.font = "18px monospace";
-        ctx.fillText("Visual Fragment A", 25, 120);
-        ctx.fillText("https://www.firefox.com/", 25, 165);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 26px monospace";
+        ctx.fillText(
+            "VISUAL FRAGMENT TEST " + (index + 1),
+            24,
+            55
+        );
 
         ctx.fillStyle = "#aaa";
         ctx.font = "16px monospace";
-        ctx.fillText("Browser PiP Test", 25, 240);
+        ctx.fillText("NBSP rendering demonstration", 24, 100);
 
-        requestAnimationFrame(draw);
+        // Fragment display area
+        ctx.save();
+
+        ctx.beginPath();
+        ctx.rect(24, 125, 590, 75);
+        ctx.clip();
+
+        ctx.fillStyle = "#7CFC00";
+        ctx.font = "14px monospace";
+
+        ctx.fillText(fragmentText, 24, 160);
+
+        ctx.restore();
+
+        ctx.fillStyle = "#ff7113";
+        ctx.font = "bold 18px monospace";
+        ctx.fillText("SIMULATION ONLY", 24, 250);
+
+        ctx.fillStyle = "#888";
+        ctx.font = "14px monospace";
+        ctx.fillText("macOS PiP rendering test", 24, 295);
+
+        animationFrames[index] =
+            requestAnimationFrame(draw);
     }
 
     draw();
 
-    return canvas.captureStream(15);
+    const stream = canvas.captureStream(15);
+
+    streams[index] = stream;
+    video.srcObject = stream;
 }
 
-document.getElementById("videoBtn").addEventListener("click", async () => {
-    try {
-        video.srcObject = createVideo();
-        await video.play();
+document.getElementById("startBtn").addEventListener(
+    "click",
+    async function() {
+        logs.textContent = "Starting visual fragment test...";
 
-        await video.requestPictureInPicture();
+        if (!document.pictureInPictureEnabled) {
+            log("Native video PiP is not supported.");
+            return;
+        }
 
-        log("Video PiP opened.");
-    } catch (error) {
-        log("Video PiP: " + error.name + " — " + error.message);
+        for (let i = 0; i < videos.length; i++) {
+            const video = videos[i];
+
+            try {
+                createVisualFragmentVideo(video, i);
+
+                await video.play();
+
+                log("Video " + (i + 1) + " initialized.");
+
+                await video.requestPictureInPicture();
+
+                log("Video " + (i + 1) + " PiP opened.");
+
+            } catch (error) {
+                log(
+                    "Video " + (i + 1) + " PiP error: " +
+                    error.name + " - " + error.message
+                );
+            }
+        }
     }
-});
+);
 
-document.getElementById("documentBtn").addEventListener("click", async () => {
-    if (!("documentPictureInPicture" in window)) {
-        log("Document PiP is not supported in this browser.");
-        return;
+document.getElementById("stopBtn").addEventListener(
+    "click",
+    async function() {
+        try {
+            if (document.pictureInPictureElement) {
+                await document.exitPictureInPicture();
+                log("PiP closed.");
+            }
+        } catch (error) {
+            log("Exit error: " + error.message);
+        }
     }
+);
 
-    try {
-        const pipWindow =
-            await window.documentPictureInPicture.requestWindow({
-                width: 360,
-                height: 220
-            });
+window.addEventListener("beforeunload", function() {
+    animationFrames.forEach(cancelAnimationFrame);
 
-        pipWindow.document.body.style.cssText =
-            "margin:0;background:#111;color:white;" +
-            "font:16px monospace;padding:20px;";
-
-        pipWindow.document.body.innerHTML = `
-            <h3 style="color:#ff7113">
-                DOCUMENT PiP
-            </h3>
-            <p style="color:#7CFC00">
-                Visual Fragment B
-            </p>
-            <p>
-                https://www.mozilla.org/
-            </p>
-            <small>Browser PiP Test</small>
-        `;
-
-        log("Document PiP opened.");
-    } catch (error) {
-        log("Document PiP: " + error.name + " — " + error.message);
-    }
+    streams.forEach(function(stream) {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+        }
+    });
 });
 </script>
 
