@@ -1,75 +1,307 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>Tapjacking Android Chrome POC</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <style>
-    body {
-      margin: 0;
-      height: 100vh;
-      overflow: hidden;
-      user-select: none;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cookie Tapper</title>
 
-    #redBox {
-      position: absolute;
-      top: 400px;
-      left: 300px;
-      width: 30px;
-      height: 30px;
-      background-color: red;
-      cursor: pointer;
-    }
+<style>
+:root {
+    --bg: #111318;
+    --card: #1b1f27;
+    --accent: #f59e0b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+}
 
-    #counter, #first {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      font-size: 40px;
-    }
-  </style>
-  <script>
-        function requestCameraPermission() {
-      // Get access to the camera
-      navigator.mediaDevices.getUserMedia({ video: true })
-        .then(function (stream) {
-          console.log('Camera permission granted.');
-        })
-        .catch(function (error) {
-          console.error('Error accessing the camera:', error);
-        });
-    }
+* {
+    box-sizing: border-box;
+}
 
-    var clickCount = 0;
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, sans-serif;
+    padding: 20px;
+}
 
-    function handleClick() {
-      clickCount++;
-      document.getElementById("counter").innerHTML = "x" + clickCount;
+.game {
+    width: 100%;
+    max-width: 420px;
+    background: var(--card);
+    border: 1px solid #343a46;
+    border-radius: 20px;
+    padding: 28px;
+    text-align: center;
+    box-shadow: 0 20px 50px #0005;
+}
 
-      if (clickCount == 5) {
-        document.getElementById("download").click();
-      }
+h1 {
+    margin: 0 0 8px;
+}
+
+.subtitle {
+    color: var(--muted);
+    margin-bottom: 24px;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 25px;
+}
+
+.stat {
+    background: #111318;
+    border-radius: 12px;
+    padding: 12px 5px;
+}
+
+.stat strong {
+    display: block;
+    font-size: 1.4rem;
+}
+
+.stat span {
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+
+#cookie {
+    font-size: 100px;
+    display: inline-block;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+    transition: transform 0.08s;
+}
+
+#cookie:active {
+    transform: scale(0.88) rotate(-8deg);
+}
+
+#cookie.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+button {
+    width: 100%;
+    padding: 13px;
+    margin-top: 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #1c1917;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+button.secondary {
+    background: #303744;
+    color: var(--text);
+}
+
+#status {
+    min-height: 22px;
+    margin-top: 15px;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+video {
+    width: 100%;
+    margin-top: 15px;
+    border-radius: 10px;
+    display: none;
+    background: black;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+    <h1>🍪 Cookie Tapper</h1>
+    <div class="subtitle">Tap the cookie as fast as possible!</div>
+
+    <div class="stats">
+        <div class="stat">
+            <strong id="score">0</strong>
+            <span>Cookies</span>
+        </div>
+
+        <div class="stat">
+            <strong id="time">10</strong>
+            <span>Seconds</span>
+        </div>
+
+        <div class="stat">
+            <strong id="cps">0.0</strong>
+            <span>Cookies/sec</span>
+        </div>
+    </div>
+
+    <div id="cookie" role="button" tabindex="0"
+         aria-label="Tap cookie">🍪</div>
+
+    <button id="startBtn">Start Game</button>
+    <button id="cameraBtn" class="secondary">
+        Enable Camera
+    </button>
+
+    <div id="status" aria-live="polite">
+        Press Start Game to begin.
+    </div>
+
+    <video id="camera" autoplay playsinline muted></video>
+</div>
+
+<script>
+(() => {
+    const cookie = document.getElementById("cookie");
+    const scoreEl = document.getElementById("score");
+    const timeEl = document.getElementById("time");
+    const cpsEl = document.getElementById("cps");
+    const statusEl = document.getElementById("status");
+    const startBtn = document.getElementById("startBtn");
+    const cameraBtn = document.getElementById("cameraBtn");
+    const video = document.getElementById("camera");
+
+    let score = 0;
+    let timeLeft = 10;
+    let playing = false;
+    let startTime = 0;
+    let timer = null;
+    let cameraStream = null;
+
+    function updateStats() {
+        scoreEl.textContent = score;
+        timeEl.textContent = timeLeft;
+
+        const elapsed = playing
+            ? (Date.now() - startTime) / 1000
+            : 10 - timeLeft;
+
+        cpsEl.textContent =
+            elapsed > 0 ? (score / elapsed).toFixed(1) : "0.0";
     }
 
     function startGame() {
-      document.getElementById("game").style.display = "block";
-      document.getElementById("first").style.display = "none";
-    }
-    
-  </script>
-</head>
-<body>
-  <center id="first" style="padding: 15px;">
-    <button onclick="startGame()">Click to Play</button>
-  </center>
-  <a href="data:application/vnd.android.package-archive;base64,UGVhY2UgQmUgVXBvbiBZb3U=" download="game.apk" id="download" hidden>Download APK</a>
+        clearInterval(timer);
 
-  <div id="game" style="display: none;">
-    <div id="redBox" onclick="handleClick()"></div>
-    <div id="counter">Click the Red Box x6 to win!</div>
-  </div>
+        score = 0;
+        timeLeft = 10;
+        playing = true;
+        startTime = Date.now();
+
+        cookie.classList.remove("disabled");
+        startBtn.textContent = "Restart Game";
+        statusEl.textContent = "Go! Tap the cookie!";
+        updateStats();
+
+        timer = setInterval(() => {
+            timeLeft--;
+
+            updateStats();
+
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }, 1000);
+    }
+
+    function endGame() {
+        clearInterval(timer);
+        playing = false;
+
+        cookie.classList.add("disabled");
+        startBtn.textContent = "Play Again";
+
+        const cps = (score / 10).toFixed(1);
+
+        statusEl.textContent =
+            `Game over! ${score} cookies — ${cps} CPS`;
+    }
+
+    function tapCookie() {
+        if (!playing) return;
+
+        score++;
+        updateStats();
+
+        cookie.style.transform =
+            `rotate(${Math.random() * 20 - 10}deg) scale(0.92)`;
+
+        setTimeout(() => {
+            cookie.style.transform = "";
+        }, 80);
+    }
+
+    cookie.addEventListener("click", tapCookie);
+
+    cookie.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            tapCookie();
+        }
+    });
+
+    startBtn.addEventListener("click", startGame);
+
+    cameraBtn.addEventListener("click", async () => {
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+            statusEl.textContent =
+                "Camera API unavailable. Use HTTPS or localhost.";
+            return;
+        }
+
+        try {
+            cameraStream =
+                await navigator.mediaDevices.getUserMedia({
+                    video: true,
+                    audio: false
+                });
+
+            video.srcObject = cameraStream;
+            video.style.display = "block";
+
+            statusEl.textContent =
+                "Camera enabled. Click Enable Camera again to stop.";
+
+            cameraBtn.textContent = "Stop Camera";
+
+            cameraBtn.onclick = () => {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+                video.srcObject = null;
+                video.style.display = "none";
+
+                cameraBtn.textContent = "Enable Camera";
+                cameraBtn.onclick = enableCamera;
+                statusEl.textContent = "Camera stopped.";
+            };
+        } catch (error) {
+            statusEl.textContent =
+                "Camera permission denied or unavailable.";
+        }
+    });
+
+    function enableCamera() {
+        cameraBtn.click();
+    }
+
+    updateStats();
+})();
+</script>
 
 </body>
-
 </html>
