@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Browser Download Test</title>
+    <title>Browser Download & SOP Test</title>
 
     <style>
         body {
@@ -12,32 +11,39 @@
             color: #fff;
             font-family: sans-serif;
             text-align: center;
-            padding-top: 100px;
+            padding-top: 80px;
         }
 
         .box {
             border: 1px solid #ff7113;
-            padding: 40px;
+            padding: 32px;
             display: inline-block;
             border-radius: 10px;
-            max-width: 400px;
+            max-width: 480px;
+            width: 90%;
         }
 
         button {
-            padding: 15px 30px;
+            padding: 12px 20px;
             background: #ff7113;
             color: #fff;
             border: none;
             cursor: pointer;
             font-weight: bold;
             border-radius: 6px;
+            margin: 6px;
         }
 
         .status {
-            margin-top: 15px;
+            margin-top: 16px;
             font-size: 13px;
-            color: #aaa;
+            color: #ccc;
+            text-align: left;
+            background: #111;
+            padding: 12px;
+            border-radius: 6px;
             overflow-wrap: anywhere;
+            white-space: pre-wrap;
         }
     </style>
 </head>
@@ -45,18 +51,21 @@
 <body>
 
     <div class="box">
-        <h2>Browser Download Test</h2>
+        <h2>Browser Download & SOP Test</h2>
 
         <p>
-            Click below to open the configured Google Drive
-            download endpoint.
+            Origin saat ini: <strong id="originInfo"></strong>
         </p>
 
         <button type="button" id="downloadBtn">
-            Download Test File
+            1. Open Drive URL (_blank)
         </button>
 
-        <div class="status" id="statusLog" aria-live="polite"></div>
+        <button type="button" id="sopFetchBtn">
+            2. Test Cross-Origin Read (SOP/CORS)
+        </button>
+
+        <div class="status" id="statusLog" aria-live="polite">Ready.</div>
     </div>
 
     <script>
@@ -65,18 +74,49 @@
                 driveUrl: "https://drive.usercontent.google.com/download?id=1y2piqYUHSSrcHOCKaQy5EQbDb1IrX5Sh&export=download&authuser=0&confirm=t&uuid=5bdc824e-e9f2-4d16-b944-03088f37c506&at=AGN2oQ1FlDA48w-_QaRH1LvALFFA:1773898570212"
             };
 
-            const btn = document.getElementById("downloadBtn");
+            const originInfo = document.getElementById("originInfo");
+            const downloadBtn = document.getElementById("downloadBtn");
+            const sopFetchBtn = document.getElementById("sopFetchBtn");
             const statusLog = document.getElementById("statusLog");
 
-            btn.addEventListener("click", function () {
-                statusLog.textContent =
-                    "Opening Google Drive download...";
+            originInfo.textContent = window.location.origin || "null (file://)";
 
+            function logStatus(msg) {
+                statusLog.textContent = msg;
+            }
+
+            // 1. Aksi asli Anda: membuka URL Drive di tab baru dengan noopener,noreferrer
+            downloadBtn.addEventListener("click", function () {
+                logStatus("Opening Google Drive download in new tab...");
                 window.open(
                     TEST_CONFIG.driveUrl,
                     "_blank",
                     "noopener,noreferrer"
                 );
+            });
+
+            // 2. Uji SOP/CORS: mencoba membaca respons lintas-origin lewat fetch()
+            sopFetchBtn.addEventListener("click", async function () {
+                logStatus("Testing cross-origin fetch() and response read...\nTarget: " + TEST_CONFIG.driveUrl);
+                try {
+                    const res = await fetch(TEST_CONFIG.driveUrl, {
+                        method: "GET",
+                        mode: "cors"
+                    });
+                    const bodyPreview = await res.text();
+                    logStatus(
+                        "[UNEXPECTED / CORS ALLOWED]\n" +
+                        "Status: " + res.status + "\n" +
+                        "Body length: " + bodyPreview.length + "\n" +
+                        "Preview: " + bodyPreview.slice(0, 200)
+                    );
+                } catch (err) {
+                    logStatus(
+                        "[SOP / CORS BLOCKED READ]\n" +
+                        "Error: " + err.name + " - " + err.message + "\n" +
+                        "Artinya JavaScript di origin ini tidak bisa membaca isi respons lintas-origin (SOP bekerja normal)."
+                    );
+                }
             });
         })();
     </script>
