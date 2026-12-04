@@ -121,10 +121,10 @@ window.addEventListener('pageshow', () => {
     requestAnimationFrame(() => {
       setTimeout(() => {
         logEvent("navigation_triggered", {
-          target: "https://google.com:9090"
+          target: "https://google.com:8080"
         });
 
-        location.href = 'https://google.com:9090';
+        location.href = 'https://google.com:8080';
       }, 80);
     });
   });
