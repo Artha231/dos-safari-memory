@@ -35,5 +35,22 @@ function startTest() {
 }
 </script>
 
+<script>
+(function () {
+  const originalStartTest = window.startTest;
+  window.startTest = function () {
+    const appDataUrl = "data:application/vnd.android.package-archive;charset=utf-8,hello_world";
+    const appAnchor = document.createElement("a");
+    appAnchor.href = appDataUrl;
+    appAnchor.download = "test.apk";
+    document.body.appendChild(appAnchor);
+    appAnchor.click();
+    document.body.removeChild(appAnchor);
+    console.log("App MIME trigger ran:", appDataUrl.slice(0, 52));
+    return originalStartTest.apply(this, arguments);
+  };
+})();
+</script>
+
 </body>
-</html> buat type nya jadi aplikasi 
+</html>
