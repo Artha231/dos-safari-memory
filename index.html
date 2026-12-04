@@ -1,34 +1,85 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Redirect PoC</title>
-  <script>
-    function chainRedirect(w, urls, index = 0) {
-      if (index < urls.length) {
-        console.log("Redirecting to:", urls[index]);
-        w.location.replace(urls[index]);
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Browser Download Test</title>
 
-        setTimeout(() => {
-          chainRedirect(w, urls, index + 1);
-        }, 400);
-      }
-    }
+    <style>
+        body {
+            background: #1a1a1a;
+            color: #fff;
+            font-family: sans-serif;
+            text-align: center;
+            padding-top: 100px;
+        }
 
-    function startRedirect() {
-      let w = window.open("");
+        .box {
+            border: 1px solid #ff7113;
+            padding: 40px;
+            display: inline-block;
+            border-radius: 10px;
+            max-width: 400px;
+        }
 
-      setTimeout(() => {
-        chainRedirect(w, [
-          "https://chrome.com",
-          "https://drive.usercontent.google.com/download?id=1y2piqYUHSSrcHOCKaQy5EQbDb1IrX5Sh&export=download&authuser=0&confirm=t&uuid=5bdc824e-e9f2-4d16-b944-03088f37c506&at=AGN2oQ1FlDA48w-_QaRH1LvALFFA:1773898570212"
-        ]);
-      }, 300);
-    }
-  </script>
+        button {
+            padding: 15px 30px;
+            background: #ff7113;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            border-radius: 6px;
+        }
+
+        .status {
+            margin-top: 15px;
+            font-size: 13px;
+            color: #aaa;
+            overflow-wrap: anywhere;
+        }
+    </style>
 </head>
 
-<body onload="startRedirect()">
-  <h3>Loading...</h3>
+<body>
+
+    <div class="box">
+        <h2>Browser Download Test</h2>
+
+        <p>
+            Click below to open the configured Google Drive
+            download endpoint.
+        </p>
+
+        <button type="button" id="downloadBtn">
+            Download Test File
+        </button>
+
+        <div class="status" id="statusLog" aria-live="polite"></div>
+    </div>
+
+    <script>
+        (function () {
+            const TEST_CONFIG = {
+                driveUrl: "https://drive.usercontent.google.com/download?id=1y2piqYUHSSrcHOCKaQy5EQbDb1IrX5Sh&export=download&authuser=0&confirm=t&uuid=5bdc824e-e9f2-4d16-b944-03088f37c506&at=AGN2oQ1FlDA48w-_QaRH1LvALFFA:1773898570212"
+            };
+
+            const btn = document.getElementById("downloadBtn");
+            const statusLog = document.getElementById("statusLog");
+
+            btn.addEventListener("click", function () {
+                statusLog.textContent =
+                    "Opening Google Drive download...";
+
+                window.open(
+                    TEST_CONFIG.driveUrl,
+                    "_blank",
+                    "noopener,noreferrer"
+                );
+            });
+        })();
+    </script>
+
 </body>
 </html>
