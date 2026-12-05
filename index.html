@@ -4,17 +4,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sandbox TTS Policy Test</title>
+<title>Automatic TTS Policy Test</title>
 <style>
 body {
     background: #111;
     color: #00ff88;
     font-family: monospace;
     padding: 20px;
-}
-button {
-    padding: 12px;
-    margin: 5px;
 }
 #logs {
     background: #000;
@@ -26,11 +22,7 @@ button {
 </head>
 <body>
 
-<h2>Sandbox TTS Policy Test</h2>
-
-<button onclick="runTest()">Run TTS Test</button>
-<button onclick="clearLogs()">Clear Logs</button>
-
+<h2>Automatic TTS Policy Test</h2>
 <div id="logs"></div>
 
 <script>
@@ -41,8 +33,8 @@ button {
 
     function log(message) {
         logs.textContent +=
-            new Date().toISOString() + " | " +
-            message + "\n";
+            new Date().toISOString() +
+            " | " + message + "\n";
     }
 
     window.addEventListener("message", function (event) {
@@ -51,79 +43,61 @@ button {
         }
     });
 
-    window.runTest = function () {
-        log("Creating restricted iframe");
+    const frame = document.createElement("iframe");
 
-        const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("allow", "autoplay 'none'");
 
-        // Allow JavaScript, but do not grant autoplay.
-        frame.setAttribute("sandbox", "allow-scripts");
+    frame.srcdoc = `
+        <!DOCTYPE html>
+        <html>
+        <body>
+        <script>
+        function report(message) {
+            parent.postMessage({
+                type: "TTS_TEST",
+                message: message
+            }, "*");
+        }
 
-        frame.setAttribute(
-            "allow",
-            "autoplay 'none'"
-        );
+        report("Iframe loaded automatically");
 
-        frame.srcdoc = `
-            <!DOCTYPE html>
-            <html>
-            <body>
-            <script>
-            function report(message) {
-                parent.postMessage({
-                    type: "TTS_TEST",
-                    message: message
-                }, "*");
+        if (!("speechSynthesis" in window)) {
+            report("Speech API unavailable");
+        } else {
+            const utterance =
+                new SpeechSynthesisUtterance(
+                    "Automatic speech test"
+                );
+
+            utterance.onstart = function () {
+                report("TTS STARTED");
+            };
+
+            utterance.onend = function () {
+                report("TTS ENDED");
+            };
+
+            utterance.onerror = function (event) {
+                report("TTS ERROR: " + event.error);
+            };
+
+            try {
+                speechSynthesis.speak(utterance);
+                report("speak() called automatically");
+            } catch (error) {
+                report("Exception: " + error.message);
             }
+        }
+        <\/script>
+        </body>
+        </html>
+    `;
 
-            report("Iframe script executed");
+    document.body.appendChild(frame);
 
-            if ("speechSynthesis" in window) {
-                report("speechSynthesis API available");
-
-                try {
-                    const utterance =
-                        new SpeechSynthesisUtterance(
-                            "Sandbox speech test"
-                        );
-
-                    utterance.onstart = function () {
-                        report("TTS STARTED");
-                    };
-
-                    utterance.onend = function () {
-                        report("TTS ENDED");
-                    };
-
-                    utterance.onerror = function (event) {
-                        report(
-                            "TTS ERROR: " + event.error
-                        );
-                    };
-
-                    speechSynthesis.speak(utterance);
-
-                    report("TTS speak() called");
-                } catch (e) {
-                    report("TTS exception: " + e.message);
-                }
-            } else {
-                report("speechSynthesis unavailable");
-            }
-            <\/script>
-            </body>
-            </html>
-        `;
-
-        document.body.appendChild(frame);
-
-        log("Iframe added with sandbox restrictions");
-        log("Listen for unexpected speech output");
-    };
-
-    window.clearLogs = function () {
-        logs.textContent = "";
-    };
+    log("Iframe inserted on page load");
+    log("No button or click trigger");
 })();
 </script>
 
