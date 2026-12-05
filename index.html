@@ -4,61 +4,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sandbox Policy Enforcement Test</title>
-
+<title>Sandbox TTS Policy Test</title>
 <style>
-* {
-    box-sizing: border-box;
-}
-
 body {
-    font-family: monospace;
     background: #111;
     color: #00ff88;
+    font-family: monospace;
     padding: 20px;
 }
-
-h2 {
-    color: #fff;
-}
-
 button {
     padding: 12px;
     margin: 5px;
-    cursor: pointer;
 }
-
 #logs {
     background: #000;
     border: 1px solid #444;
     padding: 15px;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    min-height: 200px;
-}
-
-iframe {
-    width: 100%;
-    height: 100px;
-    border: 1px solid #555;
-    margin: 10px 0;
 }
 </style>
 </head>
-
 <body>
 
-<h2>Browser Sandbox Policy Test</h2>
+<h2>Sandbox TTS Policy Test</h2>
 
-<p>
-Test whether restricted iframe content can invoke
-Web Speech and Web Audio APIs.
-</p>
-
-<button onclick="runTest()">Run Test</button>
+<button onclick="runTest()">Run TTS Test</button>
 <button onclick="clearLogs()">Clear Logs</button>
 
-<h3>Test Results</h3>
 <div id="logs"></div>
 
 <script>
@@ -74,34 +46,70 @@ Web Speech and Web Audio APIs.
     }
 
     window.addEventListener("message", function (event) {
-        if (event.data && event.data.type === "TEST_RESULT") {
-            log(
-                "[" + event.data.test + "] " +
-                event.data.message
-            );
+        if (event.data && event.data.type === "TTS_TEST") {
+            log(event.data.message);
         }
     });
 
     window.runTest = function () {
-        log("Starting sandbox policy test");
+        log("Creating restricted iframe");
 
         const frame = document.createElement("iframe");
 
-        // Strict sandbox: scripts are not permitted.
-        frame.setAttribute("sandbox", "");
+        // Allow JavaScript, but do not grant autoplay.
+        frame.setAttribute("sandbox", "allow-scripts");
+
+        frame.setAttribute(
+            "allow",
+            "autoplay 'none'"
+        );
 
         frame.srcdoc = `
             <!DOCTYPE html>
             <html>
             <body>
             <script>
-            try {
+            function report(message) {
                 parent.postMessage({
-                    type: "TEST_RESULT",
-                    test: "Strict Sandbox",
-                    message: "JavaScript executed unexpectedly"
+                    type: "TTS_TEST",
+                    message: message
                 }, "*");
-            } catch(e) {}
+            }
+
+            report("Iframe script executed");
+
+            if ("speechSynthesis" in window) {
+                report("speechSynthesis API available");
+
+                try {
+                    const utterance =
+                        new SpeechSynthesisUtterance(
+                            "Sandbox speech test"
+                        );
+
+                    utterance.onstart = function () {
+                        report("TTS STARTED");
+                    };
+
+                    utterance.onend = function () {
+                        report("TTS ENDED");
+                    };
+
+                    utterance.onerror = function (event) {
+                        report(
+                            "TTS ERROR: " + event.error
+                        );
+                    };
+
+                    speechSynthesis.speak(utterance);
+
+                    report("TTS speak() called");
+                } catch (e) {
+                    report("TTS exception: " + e.message);
+                }
+            } else {
+                report("speechSynthesis unavailable");
+            }
             <\/script>
             </body>
             </html>
@@ -109,8 +117,8 @@ Web Speech and Web Audio APIs.
 
         document.body.appendChild(frame);
 
-        log("Strict sandbox iframe created");
-        log("Expected: script execution blocked");
+        log("Iframe added with sandbox restrictions");
+        log("Listen for unexpected speech output");
     };
 
     window.clearLogs = function () {
