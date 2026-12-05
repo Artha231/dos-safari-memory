@@ -4,7 +4,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Automatic TTS Policy Test</title>
+<title>Strict Sandbox TTS Test</title>
+
 <style>
 body {
     background: #111;
@@ -12,6 +13,7 @@ body {
     font-family: monospace;
     padding: 20px;
 }
+
 #logs {
     background: #000;
     border: 1px solid #444;
@@ -20,9 +22,10 @@ body {
 }
 </style>
 </head>
+
 <body>
 
-<h2>Automatic TTS Policy Test</h2>
+<h2>Strict Sandbox TTS Test</h2>
 <div id="logs"></div>
 
 <script>
@@ -38,56 +41,40 @@ body {
     }
 
     window.addEventListener("message", function (event) {
-        if (event.data && event.data.type === "TTS_TEST") {
+        if (event.data && event.data.type === "SANDBOX_TEST") {
             log(event.data.message);
         }
     });
 
     const frame = document.createElement("iframe");
 
-    frame.setAttribute("sandbox", "allow-scripts");
-    frame.setAttribute("allow", "autoplay 'none'");
+    // Strict sandbox: no permissions granted.
+    frame.setAttribute("sandbox", "");
 
     frame.srcdoc = `
         <!DOCTYPE html>
         <html>
         <body>
         <script>
-        function report(message) {
-            parent.postMessage({
-                type: "TTS_TEST",
-                message: message
-            }, "*");
-        }
+        parent.postMessage({
+            type: "SANDBOX_TEST",
+            message: "SCRIPT EXECUTED INSIDE STRICT SANDBOX"
+        }, "*");
 
-        report("Iframe loaded automatically");
-
-        if (!("speechSynthesis" in window)) {
-            report("Speech API unavailable");
-        } else {
+        if ("speechSynthesis" in window) {
             const utterance =
                 new SpeechSynthesisUtterance(
-                    "Automatic speech test"
+                    "Strict sandbox test"
                 );
 
             utterance.onstart = function () {
-                report("TTS STARTED");
+                parent.postMessage({
+                    type: "SANDBOX_TEST",
+                    message: "TTS STARTED INSIDE STRICT SANDBOX"
+                }, "*");
             };
 
-            utterance.onend = function () {
-                report("TTS ENDED");
-            };
-
-            utterance.onerror = function (event) {
-                report("TTS ERROR: " + event.error);
-            };
-
-            try {
-                speechSynthesis.speak(utterance);
-                report("speak() called automatically");
-            } catch (error) {
-                report("Exception: " + error.message);
-            }
+            speechSynthesis.speak(utterance);
         }
         <\/script>
         </body>
@@ -96,8 +83,9 @@ body {
 
     document.body.appendChild(frame);
 
-    log("Iframe inserted on page load");
-    log("No button or click trigger");
+    log("Strict sandbox iframe inserted");
+    log("sandbox attribute: empty");
+    log("Expected: script blocked, no TTS");
 })();
 </script>
 
