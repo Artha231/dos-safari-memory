@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edge Android Background Audio Lifecycle Audit</title>
+    <title>Audit Hardware State & Audio Focus Leakage</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -22,140 +22,111 @@
             margin-bottom: 12px;
             font-size: 0.82rem;
         }
-        .label { color: #9e9e9e; display: block; font-size: 0.72rem; margin-bottom: 3px; }
-        .val { font-weight: bold; word-break: break-word; }
+        .label { color: #9e9e9e; display: block; font-size: 0.72rem; margin-bottom: 4px; }
+        .val { font-weight: bold; }
         .ok { color: #81c784; }
         .warn { color: #ffb74d; }
         .alert { color: #ff5252; }
-        iframe {
+        button {
+            background: #00897b;
+            color: white;
+            border: none;
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-weight: bold;
             width: 100%;
-            height: 310px;
-            border: 2px solid #4fc3f7;
-            border-radius: 8px;
-            background: #263238;
+            margin-bottom: 12px;
+            cursor: pointer;
         }
         .log-box {
-            max-height: 120px;
+            max-height: 220px;
             overflow-y: auto;
             background: #0d0d0d;
-            padding: 8px;
+            padding: 10px;
             border-radius: 4px;
             font-size: 0.75rem;
-            margin-top: 6px;
             border: 1px solid #2c2c2c;
         }
     </style>
 </head>
 <body>
-    <h2>Edge Android Background Audio Lifecycle Audit</h2>
+    <h2>Audit Hardware & Audio Focus State (Background)</h2>
+
+    <button id="startBtn">Mulai Pemantauan AudioContext & Hardware</button>
 
     <div class="card">
-        <span class="label">1. Parent Permissions-Policy Status</span>
-        <div id="parent-policy" class="val">Checking policy...</div>
+        <span class="label">Status AudioContext & Sample Rate</span>
+        <div id="ctx-info" class="val warn">Belum diinisialisasi</div>
     </div>
 
     <div class="card">
-        <span class="label">2. Sandboxed Sub-Document Report</span>
-        <div id="iframe-out" class="val warn">Waiting for iframe initialization...</div>
+        <span class="label">Log Perubahan Perangkat & Interupsi (Saat Hidden/Visible)</span>
+        <div id="hw-log" class="log-box">Menunggu inisialisasi...</div>
     </div>
-
-    <div class="card">
-        <span class="label">3. Visibility & Lifecycle State Log</span>
-        <div id="vis-log" class="log-box">Waiting for visibility change...</div>
-    </div>
-
-    <iframe id="sandboxFrame" sandbox="allow-scripts" allow="autoplay 'none'"></iframe>
 
     <script>
-        const logBox = document.getElementById('vis-log');
-        function addLog(msg) {
+        let ctx = null;
+        let osc = null;
+        const logBox = document.getElementById('hw-log');
+        const ctxInfo = document.getElementById('ctx-info');
+
+        function addLog(msg, type = '') {
             const time = new Date().toLocaleTimeString();
-            logBox.innerHTML = `[${time}] ${msg}<br>` + logBox.innerHTML;
+            const vis = document.visibilityState.toUpperCase();
+            const colorClass = type === 'alert' ? 'alert' : (type === 'warn' ? 'warn' : 'ok');
+            logBox.innerHTML = `<div class="${colorClass}">[${time}] [${vis}] ${msg}</div>` + logBox.innerHTML;
         }
 
-        const parentPolicyEl = document.getElementById('parent-policy');
-        if (document.featurePolicy) {
-            const allowed = document.featurePolicy.allowsFeature('autoplay');
-            parentPolicyEl.innerText = `Parent allowsFeature('autoplay'): ${allowed}`;
-            parentPolicyEl.className = allowed ? 'val warn' : 'val ok';
+        // 1. Memantau event 'devicechange' (Deteksi sambung/putus Bluetooth atau Headset)
+        if (navigator.mediaDevices && 'ondevicechange' in navigator.mediaDevices) {
+            navigator.mediaDevices.addEventListener('devicechange', async () => {
+                let deviceCount = 'unknown';
+                try {
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    deviceCount = devices.length;
+                } catch (e) {}
+
+                const isHidden = document.visibilityState === 'hidden';
+                addLog(
+                    `EVENT devicechange terdeteksi! Total device terenumerasi: ${deviceCount}`,
+                    isHidden ? 'alert' : 'warn'
+                );
+            });
         } else {
-            parentPolicyEl.innerText = 'featurePolicy API unavailable.';
+            addLog('navigator.mediaDevices.ondevicechange tidak didukung di konteks ini.', 'warn');
         }
 
-        const iframeHtml = [
-            '<!DOCTYPE html><html><head><style>',
-            'body { font-family: monospace; color: #eceff1; padding: 12px; font-size: 12px; margin: 0; }',
-            'h4 { margin: 0 0 8px 0; color: #80deea; } p { margin: 5px 0; }',
-            '.btn-group { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }',
-            'button { background: #00897b; color: white; border: none; padding: 9px 10px; border-radius: 4px; font-weight: bold; text-align: left; }',
-            'button.alt { background: #5c6bc0; } button.stop { background: #c62828; }',
-            '</style></head><body>',
-            '<h4>Sandboxed Iframe (Opaque Origin)</h4>',
-            '<p>Policy Autoplay: <span id="pol-state">-</span></p>',
-            '<p>WebAudio State: <span id="wa-state">idle</span> | MediaSession: <span id="ms-state">none</span></p>',
-            '<p>HTML5 Audio Loop: <span id="ha-state">idle</span></p>',
-            '<div class="btn-group">',
-            '<button id="btnWebAudio">A. Start WebAudio (Oscillator 330Hz)</button>',
-            '<button id="btnHtmlAudio" class="alt">B. Start HTML5 &lt;audio&gt; Loop (Control)</button>',
-            '<button id="btnStop" class="stop">Stop All Audio</button>',
-            '</div><script>',
-            'let activeCtx = null, activeOsc = null, htmlAudio = null;',
-            'function report(msg, isAlert = false) { window.parent.postMessage({ source: "subframe", msg, isAlert }, "*"); }',
-            'const polEl = document.getElementById("pol-state");',
-            'polEl.innerText = document.featurePolicy ? (document.featurePolicy.allowsFeature("autoplay") ? "ALLOWED" : "BLOCKED") : "N/A";',
-            'function createWavBlobUrl() {',
-            '  const sr = 8000, n = sr, buf = new ArrayBuffer(44 + n), v = new DataView(buf);',
-            '  const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };',
-            '  ws(0, "RIFF"); v.setUint32(4, 36 + n, true); ws(8, "WAVE"); ws(12, "fmt ");',
-            '  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);',
-            '  v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true);',
-            '  v.setUint16(34, 8, true); ws(36, "data"); v.setUint32(40, n, true);',
-            '  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128 + Math.round(40 * Math.sin(2 * Math.PI * 440 * i / sr)));',
-            '  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));',
-            '}',
-            'document.getElementById("btnWebAudio").addEventListener("click", () => {',
-            '  const Ctx = window.AudioContext || window.webkitAudioContext;',
-            '  if (!activeCtx) {',
-            '    activeCtx = new Ctx(); activeOsc = activeCtx.createOscillator();',
-            '    activeOsc.frequency.value = 330; activeOsc.connect(activeCtx.destination); activeOsc.start();',
-            '    report("WebAudio active - minimize Edge or lock screen now");',
-            '  } else if (activeCtx.state === "suspended") { activeCtx.resume(); }',
-            '});',
-            'document.getElementById("btnHtmlAudio").addEventListener("click", async () => {',
-            '  if (!htmlAudio) { htmlAudio = new Audio(createWavBlobUrl()); htmlAudio.loop = true; }',
-            '  try { await htmlAudio.play(); document.getElementById("ha-state").innerText = "PLAYING"; report("HTML5 Audio active - check media notification"); }',
-            '  catch (e) { document.getElementById("ha-state").innerText = "ERROR: " + e.name; }',
-            '});',
-            'document.getElementById("btnStop").addEventListener("click", () => {',
-            '  if (activeOsc) { activeOsc.stop(); activeCtx.close(); activeCtx = null; activeOsc = null; }',
-            '  if (htmlAudio) { htmlAudio.pause(); htmlAudio.currentTime = 0; document.getElementById("ha-state").innerText = "STOPPED"; }',
-            '  report("All audio stopped.");',
-            '});',
-            'setInterval(() => {',
-            '  const waState = activeCtx ? activeCtx.state : "idle";',
-            '  const msState = ("mediaSession" in navigator) ? navigator.mediaSession.playbackState : "unsupported";',
-            '  document.getElementById("wa-state").innerText = waState;',
-            '  document.getElementById("ms-state").innerText = msState;',
-            '  if (document.visibilityState === "hidden" && waState === "running") {',
-            '    report("ANOMALY: WebAudio remained RUNNING while hidden! (MediaSession: " + msState + ")", true);',
-            '  }',
-            '}, 1000);',
-            '<\/script></body></html>'
-        ].join('\n');
+        // 2. Inisialisasi AudioContext & pemantauan perubahan state/hardware
+        document.getElementById('startBtn').addEventListener('click', () => {
+            if (ctx) return;
 
-        document.getElementById('sandboxFrame').srcdoc = iframeHtml;
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            ctx = new Ctx();
 
-        window.addEventListener('message', (e) => {
-            if (e.data && e.data.source === 'subframe') {
-                const el = document.getElementById('iframe-out');
-                el.className = e.data.isAlert ? 'val alert' : 'val ok';
-                el.innerText = e.data.msg;
-                if (e.data.isAlert) addLog(e.data.msg);
-            }
+            // Menggunakan gain 0 (silent) agar tidak bising saat menguji sensor hardware
+            const gain = ctx.createGain();
+            gain.gain.value = 0.001; 
+
+            osc = ctx.createOscillator();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+
+            ctxInfo.className = 'val ok';
+            ctxInfo.innerText = `State: ${ctx.state} | SampleRate: ${ctx.sampleRate}Hz | BaseLatency: ${ctx.baseLatency || 'N/A'}`;
+            addLog(`AudioContext dimulai (SampleRate: ${ctx.sampleRate}Hz). Silakan minimize Edge & tes sambung/putus Bluetooth atau putar media lain.`);
+
+            // Pantau perubahan state internal AudioContext (misal: 'running', 'suspended', 'interrupted')
+            ctx.addEventListener('statechange', () => {
+                const isHidden = document.visibilityState === 'hidden';
+                ctxInfo.innerText = `State: ${ctx.state} | SampleRate: ${ctx.sampleRate}Hz`;
+                addLog(`AudioContext state berubah menjadi -> ${ctx.state.toUpperCase()}`, isHidden ? 'alert' : 'warn');
+            });
         });
 
+        // 3. Catat perubahan visibilitas layar
         document.addEventListener('visibilitychange', () => {
-            addLog(`Parent visibility changed -> ${document.visibilityState.toUpperCase()}`);
+            addLog(`Visibilitas halaman berubah -> ${document.visibilityState.toUpperCase()}`);
         });
     </script>
 </body>
