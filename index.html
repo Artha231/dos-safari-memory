@@ -2,161 +2,138 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Popup Blocker Test</title>
 
-    <title>Popup Blocker Test</title>
+<style>
+    body {
+        margin: 0;
+        height: 100vh;
+        overflow: hidden;
+        user-select: none;
+        font-family: Arial, sans-serif;
+        background: #111;
+        color: white;
+    }
 
-    <style>
-        body {
-            margin: 0;
-            height: 100vh;
-            overflow: hidden;
-            user-select: none;
-            font-family: Arial, sans-serif;
-            background: #111;
-            color: white;
-        }
+    #redBox {
+        position: absolute;
+        top: 10px;
+        right: 50px;
+        width: 30px;
+        height: 30px;
+        background: red;
+        cursor: pointer;
+    }
 
-        #redBox {
-            position: absolute;
-            top: 10px;
-            right: 50px;
-            width: 30px;
-            height: 30px;
-            background-color: red;
-            cursor: pointer;
-        }
+    #counter {
+        position: absolute;
+        top: 40%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 40px;
+        text-align: center;
+    }
 
-        #counter {
-            position: absolute;
-            top: 40%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            font-size: 40px;
-            text-align: center;
-        }
+    #status {
+        position: absolute;
+        top: 60%;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 90%;
+        text-align: center;
+        font-size: 16px;
+    }
+</style>
 
-        #status {
-            position: absolute;
-            top: 60%;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 90%;
-            text-align: center;
-            font-size: 16px;
-        }
+<script>
+var clickCount = 0;
+var testStarted = false;
 
-        #logs {
-            position: absolute;
-            top: 70%;
-            left: 5%;
-            width: 90%;
-            max-height: 25%;
-            overflow-y: auto;
-            font-size: 12px;
-            color: #00ff88;
-        }
-    </style>
+function handleClick() {
+    if (testStarted) return;
 
-    <script>
-        var clickCount = 0;
-        var testStarted = false;
+    clickCount++;
 
-        function handleClick() {
-            if (testStarted) return;
+    document.getElementById("counter").textContent =
+        "x" + clickCount;
 
-            clickCount++;
+    if (clickCount === 3) {
+        testStarted = true;
+        runTest();
+    }
+}
 
-            document.getElementById("counter").textContent =
-                "x" + clickCount;
+function runTest() {
+    var resultTab = window.open("about:blank", "_blank");
 
-            if (clickCount === 3) {
-                testStarted = true;
-                startCountdown(3);
-            }
-        }
+    if (!resultTab) {
+        document.getElementById("status").textContent =
+            "Initial popup blocked by browser.";
+        return;
+    }
 
-        function startCountdown(seconds) {
-            var remaining = seconds;
-
-            document.getElementById("status").textContent =
-                "Popup test starting in " + remaining + "...";
-
-            var countdown = setInterval(function() {
-                remaining--;
-
-                if (remaining > 0) {
-                    document.getElementById("status").textContent =
-                        "Popup test starting in " + remaining + "...";
-                } else {
-                    clearInterval(countdown);
-                    testPopupBlocker();
+    resultTab.document.open();
+    resultTab.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Popup Blocker Test Result</title>
+            <style>
+                body {
+                    background: #111;
+                    color: #00ff88;
+                    font-family: Arial, sans-serif;
+                    padding: 30px;
                 }
-            }, 1000);
-        }
 
-        function testPopupBlocker() {
-            var total = 10;
-            var success = 0;
-            var blocked = 0;
-
-            var logs = document.getElementById("logs");
-            logs.innerHTML = "";
-
-            document.getElementById("status").textContent =
-                "Testing popup blocker...";
-
-            for (var i = 0; i < total; i++) {
-                var popup = window.open(
-                    "https://www.google.com",
-                    "_blank"
-                );
-
-                if (popup) {
-                    success++;
-
-                    logs.innerHTML +=
-                        "Popup " + (i + 1) + ": OPENED<br>";
-                } else {
-                    blocked++;
-
-                    logs.innerHTML +=
-                        "Popup " + (i + 1) + ": BLOCKED<br>";
+                h1 {
+                    color: white;
                 }
-            }
 
-            document.getElementById("status").textContent =
-                "Attempts: " + total +
-                " | Opened: " + success +
-                " | Blocked: " + blocked;
+                .status {
+                    background: #222;
+                    padding: 15px;
+                    border-radius: 8px;
+                    margin-top: 20px;
+                }
+            </style>
+        </head>
+        <body>
+            <h1>Popup Blocker Test</h1>
+            <div class="status">
+                Initial about:blank tab opened successfully.
+            </div>
+            <p>
+                Browser popup protection remains enabled.
+            </p>
+            <p>
+                This page is ready for observing popup behavior.
+            </p>
+        </body>
+        </html>
+    `);
+    resultTab.document.close();
 
-            console.log({
-                attempts: total,
-                opened: success,
-                blocked: blocked
-            });
-        }
-    </script>
+    document.getElementById("status").textContent =
+        "about:blank opened successfully.";
+}
+</script>
 </head>
 
 <body>
-    <div id="game">
-        <a
-            id="redBox"
-            href="#"
-            onclick="handleClick(); return false;">
-        </a>
 
-        <div id="counter">
-            Click the Red Button 3x!
-        </div>
+<a id="redBox" href="#"
+   onclick="handleClick(); return false;"></a>
 
-        <div id="status">
-            Waiting for clicks...
-        </div>
+<div id="counter">
+    Click the Red Button 3x!
+</div>
 
-        <div id="logs"></div>
-    </div>
+<div id="status">
+    Waiting for clicks...
+</div>
+
 </body>
 </html>
