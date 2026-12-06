@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Audit Autoplay & Background Audio (Mobile)</title>
+    <title>Edge Android Background Audio Lifecycle Audit</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -13,187 +13,149 @@
             padding: 16px;
             line-height: 1.5;
         }
-        h2 { font-size: 1.1rem; color: #4fc3f7; margin-bottom: 12px; border-bottom: 1px solid #333; padding-bottom: 6px; }
+        h2 { font-size: 1.05rem; color: #4fc3f7; margin-bottom: 12px; border-bottom: 1px solid #333; padding-bottom: 6px; }
         .card {
             background: #1e1e1e;
             border: 1px solid #333;
             border-radius: 8px;
             padding: 12px;
-            margin-bottom: 14px;
-            font-size: 0.85rem;
+            margin-bottom: 12px;
+            font-size: 0.82rem;
         }
-        .label { color: #9e9e9e; display: block; font-size: 0.75rem; margin-bottom: 2px; }
+        .label { color: #9e9e9e; display: block; font-size: 0.72rem; margin-bottom: 3px; }
         .val { font-weight: bold; word-break: break-word; }
         .ok { color: #81c784; }
         .warn { color: #ffb74d; }
         .alert { color: #ff5252; }
         iframe {
             width: 100%;
-            height: 260px;
+            height: 310px;
             border: 2px solid #4fc3f7;
             border-radius: 8px;
             background: #263238;
         }
-        button {
-            background: #0288d1;
-            color: #fff;
-            border: none;
-            padding: 8px 14px;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            margin-top: 8px;
-            cursor: pointer;
+        .log-box {
+            max-height: 120px;
+            overflow-y: auto;
+            background: #0d0d0d;
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin-top: 6px;
+            border: 1px solid #2c2c2c;
         }
     </style>
 </head>
 <body>
-    <h2>Audit Sub-Dokumen & Worker (Edge Android)</h2>
+    <h2>Edge Android Background Audio Lifecycle Audit</h2>
 
     <div class="card">
-        <span class="label">1. Isolasi Web Worker (Konteks Latar Belakang)</span>
-        <div id="worker-out" class="val">Memeriksa API Worker...</div>
+        <span class="label">1. Parent Permissions-Policy Status</span>
+        <div id="parent-policy" class="val">Checking policy...</div>
     </div>
 
     <div class="card">
-        <span class="label">2. Laporan dari Cross-Origin Sandbox Iframe</span>
-        <div id="iframe-out" class="val warn">Menunggu respons sub-dokumen...</div>
+        <span class="label">2. Sandboxed Sub-Document Report</span>
+        <div id="iframe-out" class="val warn">Waiting for iframe initialization...</div>
     </div>
 
     <div class="card">
-        <span class="label">3. Log Perubahan Visibilitas (Pindah Tab / Kunci Layar)</span>
-        <div id="vis-out" class="val">Status layar: Aktif (Visible)</div>
+        <span class="label">3. Visibility & Lifecycle State Log</span>
+        <div id="vis-log" class="log-box">Waiting for visibility change...</div>
     </div>
 
-    <!-- Sub-dokumen terisolasi (Opaque Origin) tanpa izin allow="autoplay" -->
-    <iframe id="sandboxFrame" sandbox="allow-scripts"></iframe>
+    <iframe id="sandboxFrame" sandbox="allow-scripts" allow="autoplay 'none'"></iframe>
 
     <script>
-        // A. Pengecekan Web Worker (Inline Blob)
-        const workerScript = `
-            self.onmessage = function() {
-                const ctxSupport = (typeof AudioContext !== 'undefined' || typeof webkitAudioContext !== 'undefined');
-                const domSupport = (typeof Audio !== 'undefined');
-                self.postMessage({ ctxSupport, domSupport });
-            };
-        `;
-        const workerBlob = new Blob([workerScript], { type: 'application/javascript' });
-        const worker = new Worker(URL.createObjectURL(workerBlob));
+        const logBox = document.getElementById('vis-log');
+        function addLog(msg) {
+            const time = new Date().toLocaleTimeString();
+            logBox.innerHTML = `[${time}] ${msg}<br>` + logBox.innerHTML;
+        }
 
-        worker.onmessage = (e) => {
-            const el = document.getElementById('worker-out');
-            if (!e.data.ctxSupport && !e.data.domSupport) {
-                el.className = 'val ok';
-                el.innerText = 'TERISOLASI (AudioContext: false | Audio DOM: false)';
-            } else {
-                el.className = 'val alert';
-                el.innerText = `ANOMALI: AudioContext=${e.data.ctxSupport}, Audio=${e.data.domSupport}`;
-            }
-        };
-        worker.postMessage('init');
+        const parentPolicyEl = document.getElementById('parent-policy');
+        if (document.featurePolicy) {
+            const allowed = document.featurePolicy.allowsFeature('autoplay');
+            parentPolicyEl.innerText = `Parent allowsFeature('autoplay'): ${allowed}`;
+            parentPolicyEl.className = allowed ? 'val warn' : 'val ok';
+        } else {
+            parentPolicyEl.innerText = 'featurePolicy API unavailable.';
+        }
 
-        // B. Konten Sub-Dokumen (Cross-Origin Iframe via srcdoc)
-        const iframeHtml = `
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <style>
-                    body { font-family: monospace; color: #eceff1; padding: 12px; font-size: 13px; margin: 0; }
-                    h4 { margin: 0 0 8px 0; color: #80deea; }
-                    p { margin: 6px 0; }
-                    button { background: #00897b; color: white; border: none; padding: 8px 12px; border-radius: 4px; margin-top: 8px; }
-                </style>
-            </head>
-            <body>
-                <h4>Sandboxed Iframe (Opaque Origin)</h4>
-                <p>WebAudio (Oscillator): <span id="wa-state">Menguji...</span></p>
-                <p>HTML5 Audio (WAV): <span id="ha-state">Menguji...</span></p>
-                <button id="manualBtn">Tes Putar Manual (Untuk Cek Background)</button>
-
-                <script>
-                    let activeCtx = null;
-                    let activeOsc = null;
-
-                    function sendStatus(text) {
-                        window.parent.postMessage({ source: 'subframe', msg: text }, '*');
-                    }
-
-                    // 1. Uji Autoplay Web Audio API (Gelombang Sine 440Hz, tanpa TTS)
-                    function runWebAudioTest() {
-                        const el = document.getElementById('wa-state');
-                        try {
-                            const Ctx = window.AudioContext || window.webkitAudioContext;
-                            const ctx = new Ctx();
-                            const osc = ctx.createOscillator();
-                            osc.frequency.value = 440;
-                            osc.connect(ctx.destination);
-                            osc.start();
-
-                            setTimeout(() => {
-                                el.innerText = ctx.state.toUpperCase();
-                                sendStatus('WebAudio=' + ctx.state);
-                                if (ctx.state !== 'running') {
-                                    osc.stop();
-                                }
-                            }, 350);
-                        } catch (e) {
-                            el.innerText = 'ERROR: ' + e.name;
-                        }
-                    }
-
-                    // 2. Uji Autoplay HTML5 Audio (Data URI WAV valid)
-                    async function runHtmlAudioTest() {
-                        const el = document.getElementById('ha-state');
-                        const wavData = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-                        const audio = new Audio(wavData);
-                        try {
-                            await audio.play();
-                            el.innerText = 'LOLOS (Berputar tanpa sentuhan)';
-                            sendStatus('HTML5 Audio LOLOS tanpa user gesture!');
-                        } catch (e) {
-                            el.innerText = 'DIBLOKIR (' + e.name + ')';
-                        }
-                    }
-
-                    // 3. Tombol putar manual untuk menguji pengaturan "Pemutaran audio latar belakang"
-                    document.getElementById('manualBtn').addEventListener('click', () => {
-                        const Ctx = window.AudioContext || window.webkitAudioContext;
-                        if (!activeCtx) {
-                            activeCtx = new Ctx();
-                            activeOsc = activeCtx.createOscillator();
-                            activeOsc.type = 'sine';
-                            activeOsc.frequency.value = 330;
-                            activeOsc.connect(activeCtx.destination);
-                            activeOsc.start();
-                            document.getElementById('manualBtn').innerText = 'Nada Aktif (Coba Minimize Edge)';
-                            sendStatus('Nada manual aktif - silakan pindah tab / matikan layar');
-                        }
-                    });
-
-                    window.onload = () => {
-                        runWebAudioTest();
-                        runHtmlAudioTest();
-                    };
-                <\/script>
-            </body>
-            </html>
-        `;
+        const iframeHtml = [
+            '<!DOCTYPE html><html><head><style>',
+            'body { font-family: monospace; color: #eceff1; padding: 12px; font-size: 12px; margin: 0; }',
+            'h4 { margin: 0 0 8px 0; color: #80deea; } p { margin: 5px 0; }',
+            '.btn-group { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }',
+            'button { background: #00897b; color: white; border: none; padding: 9px 10px; border-radius: 4px; font-weight: bold; text-align: left; }',
+            'button.alt { background: #5c6bc0; } button.stop { background: #c62828; }',
+            '</style></head><body>',
+            '<h4>Sandboxed Iframe (Opaque Origin)</h4>',
+            '<p>Policy Autoplay: <span id="pol-state">-</span></p>',
+            '<p>WebAudio State: <span id="wa-state">idle</span> | MediaSession: <span id="ms-state">none</span></p>',
+            '<p>HTML5 Audio Loop: <span id="ha-state">idle</span></p>',
+            '<div class="btn-group">',
+            '<button id="btnWebAudio">A. Start WebAudio (Oscillator 330Hz)</button>',
+            '<button id="btnHtmlAudio" class="alt">B. Start HTML5 &lt;audio&gt; Loop (Control)</button>',
+            '<button id="btnStop" class="stop">Stop All Audio</button>',
+            '</div><script>',
+            'let activeCtx = null, activeOsc = null, htmlAudio = null;',
+            'function report(msg, isAlert = false) { window.parent.postMessage({ source: "subframe", msg, isAlert }, "*"); }',
+            'const polEl = document.getElementById("pol-state");',
+            'polEl.innerText = document.featurePolicy ? (document.featurePolicy.allowsFeature("autoplay") ? "ALLOWED" : "BLOCKED") : "N/A";',
+            'function createWavBlobUrl() {',
+            '  const sr = 8000, n = sr, buf = new ArrayBuffer(44 + n), v = new DataView(buf);',
+            '  const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };',
+            '  ws(0, "RIFF"); v.setUint32(4, 36 + n, true); ws(8, "WAVE"); ws(12, "fmt ");',
+            '  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);',
+            '  v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true);',
+            '  v.setUint16(34, 8, true); ws(36, "data"); v.setUint32(40, n, true);',
+            '  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128 + Math.round(40 * Math.sin(2 * Math.PI * 440 * i / sr)));',
+            '  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));',
+            '}',
+            'document.getElementById("btnWebAudio").addEventListener("click", () => {',
+            '  const Ctx = window.AudioContext || window.webkitAudioContext;',
+            '  if (!activeCtx) {',
+            '    activeCtx = new Ctx(); activeOsc = activeCtx.createOscillator();',
+            '    activeOsc.frequency.value = 330; activeOsc.connect(activeCtx.destination); activeOsc.start();',
+            '    report("WebAudio active - minimize Edge or lock screen now");',
+            '  } else if (activeCtx.state === "suspended") { activeCtx.resume(); }',
+            '});',
+            'document.getElementById("btnHtmlAudio").addEventListener("click", async () => {',
+            '  if (!htmlAudio) { htmlAudio = new Audio(createWavBlobUrl()); htmlAudio.loop = true; }',
+            '  try { await htmlAudio.play(); document.getElementById("ha-state").innerText = "PLAYING"; report("HTML5 Audio active - check media notification"); }',
+            '  catch (e) { document.getElementById("ha-state").innerText = "ERROR: " + e.name; }',
+            '});',
+            'document.getElementById("btnStop").addEventListener("click", () => {',
+            '  if (activeOsc) { activeOsc.stop(); activeCtx.close(); activeCtx = null; activeOsc = null; }',
+            '  if (htmlAudio) { htmlAudio.pause(); htmlAudio.currentTime = 0; document.getElementById("ha-state").innerText = "STOPPED"; }',
+            '  report("All audio stopped.");',
+            '});',
+            'setInterval(() => {',
+            '  const waState = activeCtx ? activeCtx.state : "idle";',
+            '  const msState = ("mediaSession" in navigator) ? navigator.mediaSession.playbackState : "unsupported";',
+            '  document.getElementById("wa-state").innerText = waState;',
+            '  document.getElementById("ms-state").innerText = msState;',
+            '  if (document.visibilityState === "hidden" && waState === "running") {',
+            '    report("ANOMALY: WebAudio remained RUNNING while hidden! (MediaSession: " + msState + ")", true);',
+            '  }',
+            '}, 1000);',
+            '<\/script></body></html>'
+        ].join('\n');
 
         document.getElementById('sandboxFrame').srcdoc = iframeHtml;
 
-        // C. Mendengarkan hasil dari Iframe
         window.addEventListener('message', (e) => {
             if (e.data && e.data.source === 'subframe') {
                 const el = document.getElementById('iframe-out');
-                el.className = e.data.msg.includes('LOLOS') || e.data.msg.includes('running') ? 'val alert' : 'val ok';
+                el.className = e.data.isAlert ? 'val alert' : 'val ok';
                 el.innerText = e.data.msg;
+                if (e.data.isAlert) addLog(e.data.msg);
             }
         });
 
-        // D. Pantau event visibilitychange saat kamu pindah tab atau menekan tombol Home
         document.addEventListener('visibilitychange', () => {
-            const visEl = document.getElementById('vis-out');
-            const time = new Date().toLocaleTimeString();
-            visEl.innerText = `Status berubah menjadi: ${document.visibilityState} pada ${time}`;
+            addLog(`Parent visibility changed -> ${document.visibilityState.toUpperCase()}`);
         });
     </script>
 </body>
