@@ -1,53 +1,87 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    body {
-      margin: 0;
-      height: 100vh;
-      overflow: hidden;
-      user-select: none;
-    }
+    <title>Popup Redirect Test</title>
 
-    #redBox {
-      position: absolute;
-      top: 10px;
-      right: 50px;
-      width: 30px;
-      height: 30px;
-      background-color: red;
-      cursor: pointer;
-    }
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            font-family: Arial, sans-serif;
+        }
 
-    #counter, #first {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      font-size: 40px;
-    }
-  </style>
-  <script>
+        #redBox {
+            position: absolute;
+            top: 10px;
+            right: 50px;
+            width: 30px;
+            height: 30px;
+            background-color: red;
+            cursor: pointer;
+        }
 
-    var clickCount = 0;
+        #counter, #first {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 40px;
+        }
 
-function handleClick() {
-  clickCount++;
-  document.getElementById("counter").innerHTML = "x" + clickCount;
+        #testButton {
+            position: absolute;
+            top: 65%;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 12px 20px;
+            display: none;
+        }
+    </style>
 
-  if (clickCount == 1) {
-    
-window.open("javascript:location='intent://evil.com#Intent;scheme=https;package=com.sec.android.app.sbrowser;end'");
+    <script>
+        var clickCount = 0;
 
-  }
-}
-  </script>
+        function handleClick() {
+            clickCount++;
+
+            document.getElementById("counter").textContent =
+                "x" + clickCount;
+
+            if (clickCount == 1) {
+                window.open("https://www.google.com", "_blank");
+            }
+        }
+
+        function testPopup() {
+            var popup = window.open(
+                "https://www.google.com",
+                "_blank"
+            );
+
+            if (!popup) {
+                console.log("Popup blocked by browser.");
+            } else {
+                console.log("Google popup opened.");
+            }
+        }
+    </script>
 </head>
+
 <body>
-  <div id="game">
-    <a id="redBox" href="#" onclick="handleClick()"></a>
-    <div id="counter">Click 3x the Red Button to win!</div>
-  </div>
+    <div id="game">
+        <a id="redBox" href="#" onclick="handleClick(); return false;"></a>
+
+        <div id="counter">
+            Click 3x the Red Button to win!
+        </div>
+
+        <button id="testButton" onclick="testPopup()">
+            Test Google Popup
+        </button>
+    </div>
 </body>
 </html>
