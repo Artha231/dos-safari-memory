@@ -48,18 +48,6 @@
       font-size: 16px;
       cursor: pointer;
     }
-
-    #intentButton {
-      position: absolute;
-      bottom: 30px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #2878e8;
-      color: white;
-      border: none;
-      border-radius: 8px;
-      white-space: nowrap;
-    }
   </style>
 
   <script>
@@ -73,8 +61,10 @@
 
       if (clickCount == 5) {
         document.getElementById("counter").innerHTML =
-          "Game test completed!";
+          "Opening Firefox test...";
       }
+
+      openFirefoxTest();
     }
 
     function startGame() {
@@ -99,12 +89,8 @@
     <div id="redBox" onclick="handleClick()"></div>
 
     <div id="counter">
-      Click the Red Box x5 to test!
+      Click the Red Box to open Firefox
     </div>
-
-    <button id="intentButton" onclick="openFirefoxTest()">
-      Open Firefox Test
-    </button>
   </div>
 
 </body>
