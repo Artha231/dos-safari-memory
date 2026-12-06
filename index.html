@@ -1,318 +1,94 @@
 
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Rapid Popup Permission Test</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapid Redirect Timing Test</title>
 
 <style>
-* {
-  box-sizing: border-box;
-}
-
 body {
-  margin: 0;
-  padding: 25px;
   background: #111318;
-  color: #f5f5f5;
+  color: white;
   font-family: monospace;
-}
-
-main {
-  max-width: 750px;
-  margin: auto;
-}
-
-h1 {
-  font-size: 24px;
-}
-
-.panel {
-  background: #1b1f27;
-  border: 1px solid #3a3f4b;
-  border-radius: 12px;
-  padding: 20px;
-  margin: 20px 0;
+  text-align: center;
+  padding: 30px 15px;
 }
 
 #redBox {
   width: 240px;
   height: 160px;
-  margin: 25px auto;
-  display: flex;
-  justify-content: center;
-  align-items: center;
   background: #e32636;
   border: 3px solid #ff6875;
   border-radius: 12px;
-  color: white;
+  margin: 30px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 22px;
   font-weight: bold;
-  text-align: center;
   cursor: pointer;
   user-select: none;
-  touch-action: manipulation;
-}
-
-#redBox:active {
-  background: #a71929;
-  transform: scale(.97);
-}
-
-button {
-  padding: 12px 16px;
-  margin: 5px;
-  border: 0;
-  border-radius: 8px;
-  background: #315fe8;
-  color: white;
-  font-family: monospace;
-  cursor: pointer;
-}
-
-button.stop {
-  background: #b52f3c;
-}
-
-button.secondary {
-  background: #444b59;
 }
 
 #logs {
-  height: 300px;
-  overflow: auto;
   background: #050505;
   border: 1px solid #444;
-  border-radius: 8px;
   padding: 12px;
+  height: 250px;
+  overflow: auto;
+  text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
 }
 
-.status {
-  color: #8fb5ff;
-}
-
-small {
-  color: #b7bdc9;
+button {
+  padding: 10px 15px;
+  margin: 5px;
 }
 </style>
 </head>
 
 <body>
 
-<main>
-
-<h1>Rapid Popup Permission Test</h1>
+<h1>Rapid Redirect Timing Test</h1>
 
 <p>
-  Controlled browser test for rapid input, popup blocking,
-  redirect behavior, and permission-state observation.
+Click the red box to start the controlled test.
 </p>
 
-<div class="panel">
-
-  <h2>Rapid-click test</h2>
-
-  <p>
-    Click the red box to begin. The test records ten
-    rapid popup attempts and the resulting browser behavior.
-  </p>
-
-  <div id="redBox">
-    CLICK 1–10
-  </div>
-
-  <p id="status" class="status">
-    Status: idle
-  </p>
-
-  <button id="stop" class="stop">
-    Stop test
-  </button>
-
+<div id="redBox">
+  CLICK 1–10
 </div>
 
-<div class="panel">
+<p id="status">Status: idle</p>
 
-  <h2>Popup and redirect</h2>
+<button id="stop">Stop</button>
+<button id="export">Export log</button>
 
-  <p>
-    These actions require an explicit user click.
-    The browser may block the popup.
-  </p>
-
-  <button id="popupButton">
-    Open Google popup
-  </button>
-
-  <button id="redirectButton" class="secondary">
-    Redirect this tab to Google
-  </button>
-
-</div>
-
-<div class="panel">
-
-  <h2>Permission state</h2>
-
-  <p id="permissionStatus" class="status">
-    Checking permission...
-  </p>
-
-  <button id="refreshPermission" class="secondary">
-    Refresh permission state
-  </button>
-
-  <small>
-    Permission state is read-only here.
-    Allow or deny permissions using the browser's own UI.
-  </small>
-
-</div>
-
-<div class="panel">
-
-  <h2>Evidence log</h2>
-
-  <button id="exportButton">
-    Export evidence
-  </button>
-
-  <button id="clearButton" class="secondary">
-    Clear log
-  </button>
-
-  <div id="logs"></div>
-
-</div>
-
-</main>
+<div id="logs"></div>
 
 <script>
 "use strict";
 
-const redBox = document.getElementById("redBox");
-const status = document.getElementById("status");
+const box = document.getElementById("redBox");
 const logs = document.getElementById("logs");
-const permissionStatus =
-  document.getElementById("permissionStatus");
+const status = document.getElementById("status");
 
 let running = false;
 let timer = null;
-let attemptCount = 0;
-let popupCount = 0;
-let blockedCount = 0;
+let count = 0;
 let round = 0;
 
 function log(message) {
   const line =
-    new Date().toISOString() +
-    " | " +
-    message;
+    new Date().toISOString() + " " + message;
 
   logs.textContent += line + "\n";
   logs.scrollTop = logs.scrollHeight;
-
-  console.log(line);
 }
 
-function refreshPermission() {
-  if (!("Notification" in window)) {
-    permissionStatus.textContent =
-      "Notifications: unsupported";
-
-    log("Notification API unsupported");
-    return;
-  }
-
-  permissionStatus.textContent =
-    "Notifications: " + Notification.permission;
-
-  log(
-    "Notification permission: " +
-    Notification.permission
-  );
-}
-
-function attemptPopup() {
-  if (!running) return;
-
-  attemptCount++;
-
-  log(
-    "Popup attempt " +
-    attemptCount +
-    "/10"
-  );
-
-  const popup = window.open(
-    "https://www.google.com/",
-    "_blank"
-  );
-
-  if (popup) {
-    popupCount++;
-
-    log(
-      "Popup opened successfully: " +
-      popupCount
-    );
-  } else {
-    blockedCount++;
-
-    log(
-      "Popup blocked by browser: " +
-      blockedCount
-    );
-  }
-
-  status.textContent =
-    "Round " + round +
-    " | Attempts: " + attemptCount +
-    "/10 | Opened: " + popupCount +
-    " | Blocked: " + blockedCount;
-
-  if (attemptCount >= 10) {
-    stopTest("Ten attempts completed");
-  }
-}
-
-function startTest() {
-  if (running) return;
-
-  running = true;
-  attemptCount = 0;
-  popupCount = 0;
-  blockedCount = 0;
-  round++;
-
-  status.textContent =
-    "Status: running | Round " + round;
-
-  log("Rapid popup test started");
-
-  /*
-    First attempt is directly associated with
-    the user's click.
-
-    Subsequent attempts run on a timer.
-    Browsers may block them because they do not
-    retain transient user activation.
-  */
-
-  attemptPopup();
-
-  if (running) {
-    timer = setInterval(() => {
-      attemptPopup();
-    }, 100);
-  }
-}
-
-function stopTest(reason) {
+function stopTest() {
   running = false;
 
   if (timer !== null) {
@@ -320,94 +96,81 @@ function stopTest(reason) {
     timer = null;
   }
 
-  status.textContent =
-    "Status: stopped | " + reason;
-
-  log("Test stopped: " + reason);
+  status.textContent = "Status: stopped";
+  log("Test stopped");
 }
 
-redBox.addEventListener("click", startTest);
+function startTest() {
+  if (running) return;
+
+  running = true;
+  count = 0;
+  round++;
+
+  status.textContent =
+    "Status: running | Round " + round;
+
+  log("Round " + round + " started");
+
+  timer = setInterval(() => {
+    if (!running) return;
+
+    count++;
+
+    log("Action " + count + " of 10");
+
+    status.textContent =
+      "Round " + round +
+      " | Action " + count + "/10";
+
+    /*
+      This test records rapid input timing.
+      It does not automatically activate browser
+      permission controls or issue uncontrolled redirects.
+    */
+
+    if (count >= 10) {
+      clearInterval(timer);
+      timer = null;
+      running = false;
+
+      status.textContent =
+        "Round " + round + " complete";
+
+      log("Round " + round + " complete");
+    }
+  }, 100);
+}
+
+box.addEventListener("click", startTest);
 
 document.getElementById("stop")
+  .addEventListener("click", stopTest);
+
+document.getElementById("export")
   .addEventListener("click", () => {
-    stopTest("Stopped by user");
-  });
-
-document.getElementById("popupButton")
-  .addEventListener("click", () => {
-    log("Manual popup button activated");
-
-    const popup = window.open(
-      "https://www.google.com/",
-      "_blank"
-    );
-
-    if (popup) {
-      log("Manual popup opened");
-    } else {
-      log("Manual popup blocked");
-    }
-  });
-
-document.getElementById("redirectButton")
-  .addEventListener("click", () => {
-    log("User initiated top-level Google redirect");
-
-    window.location.assign(
-      "https://www.google.com/"
-    );
-  });
-
-document.getElementById("refreshPermission")
-  .addEventListener("click", refreshPermission);
-
-document.getElementById("clearButton")
-  .addEventListener("click", () => {
-    logs.textContent = "";
-    log("Log cleared");
-  });
-
-document.getElementById("exportButton")
-  .addEventListener("click", () => {
-    const evidence = {
+    const data = {
       timestamp: new Date().toISOString(),
-      browser: navigator.userAgent,
-      page: location.href,
-      round,
-      attempts: attemptCount,
-      openedPopups: popupCount,
-      blockedPopups: blockedCount,
-      notificationPermission:
-        "Notification" in window
-          ? Notification.permission
-          : "unsupported",
+      userAgent: navigator.userAgent,
+      rounds: round,
+      lastAction: count,
       log: logs.textContent
     };
 
     const blob = new Blob(
-      [JSON.stringify(evidence, null, 2)],
+      [JSON.stringify(data, null, 2)],
       { type: "application/json" }
     );
 
     const url = URL.createObjectURL(blob);
 
     const link = document.createElement("a");
-
     link.href = url;
-    link.download = "popup-permission-evidence.json";
+    link.download = "redirect-timing-evidence.json";
     link.click();
 
     URL.revokeObjectURL(url);
-
-    log("Evidence export initiated");
   });
-
-refreshPermission();
-
-log("Test initialized");
-log("Origin: " + location.origin);
-log("Browser: " + navigator.userAgent);
-
 </script>
 
 </body>
