@@ -1,28 +1,153 @@
-html>
 
+<!DOCTYPE html>
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Cookie tapper</title>
-    <style>
-        #cookie {
-            position: absolute;
-            font-size: 1.25em;
-            left: 251px;
-            top: 120px;
-            cursor: pointer;
+  <title>Tapjacking Android Chrome POC - Delay Test</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      overflow: hidden;
+      user-select: none;
+      font-family: Arial, sans-serif;
+      background: #111;
+      color: white;
+    }
+
+    #redBox {
+      position: absolute;
+      top: 400px;
+      left: 300px;
+      width: 30px;
+      height: 30px;
+      background-color: red;
+      cursor: pointer;
+    }
+
+    #counter, #first {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 40px;
+      text-align: center;
+    }
+
+    #message {
+      position: absolute;
+      top: 65%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 18px;
+      text-align: center;
+      width: 90%;
+    }
+
+    #downloadButton {
+      display: none;
+      position: absolute;
+      top: 75%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 20px;
+      font-size: 16px;
+    }
+  </style>
+
+  <script>
+    var clickCount = 0;
+    var maxClicks = 5;
+    var delaySeconds = 2;
+    var isWaiting = false;
+
+    function handleClick() {
+      if (isWaiting || clickCount >= maxClicks) {
+        return;
+      }
+
+      clickCount++;
+
+      document.getElementById("counter").textContent =
+        "x" + clickCount;
+
+      if (clickCount === maxClicks) {
+        startDelay();
+      }
+    }
+
+    function startDelay() {
+      isWaiting = true;
+
+      var remaining = delaySeconds;
+      var message = document.getElementById("message");
+      var redBox = document.getElementById("redBox");
+
+      redBox.style.pointerEvents = "none";
+      message.textContent =
+        "Action scheduled in " + remaining + " seconds...";
+
+      var countdown = setInterval(function () {
+        remaining--;
+
+        if (remaining > 0) {
+          message.textContent =
+            "Action scheduled in " + remaining + " seconds...";
+        } else {
+          clearInterval(countdown);
+
+          message.textContent =
+            "Delay complete. Test finished.";
+
+          document.getElementById("downloadButton").style.display =
+            "block";
         }
-    </style>
+      }, 1000);
+    }
+
+    function startGame() {
+      document.getElementById("game").style.display = "block";
+      document.getElementById("first").style.display = "none";
+    }
+
+    function resetGame() {
+      clickCount = 0;
+      isWaiting = false;
+
+      document.getElementById("counter").textContent =
+        "Click the Red Box x5 to win!";
+
+      document.getElementById("message").textContent = "";
+
+      document.getElementById("redBox").style.pointerEvents =
+        "auto";
+
+      document.getElementById("downloadButton").style.display =
+        "none";
+    }
+  </script>
 </head>
 
 <body>
-    Tap this cookie as fast as possible!
-    <div id="cookie">ðŸª</div>
 
-    <script>
-        cookie.onclick = () => {
-            navigator.getUserMedia({ video: true }, console.log, console.error);
-        };
-    </script>
+  <center id="first" style="padding: 15px;">
+    <button onclick="startGame()">Click to Play</button>
+  </center>
+
+  <div id="game" style="display: none;">
+    <div id="redBox" onclick="handleClick()"></div>
+
+    <div id="counter">
+      Click the Red Box x5 to win!
+    </div>
+
+    <div id="message"></div>
+
+    <button id="downloadButton" onclick="resetGame()">
+      Restart Test
+    </button>
+  </div>
+
 </body>
-
 </html>
