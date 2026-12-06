@@ -1,103 +1,99 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Popup Blocker Test</title>
-<style>
-body {
-    margin: 0;
-    height: 100vh;
-    overflow: hidden;
-    user-select: none;
-    font-family: Arial, sans-serif;
-    background: #111;
-    color: white;
-}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-#redBox {
-    position: absolute;
-    top: 10px;
-    right: 50px;
-    width: 30px;
-    height: 30px;
-    background: red;
-    cursor: pointer;
-}
+  <title>Firefox Intent Launch Test</title>
 
-#counter {
-    position: absolute;
-    top: 40%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    font-size: 40px;
-    text-align: center;
-}
-
-#status {
-    position: absolute;
-    top: 60%;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 90%;
-    text-align: center;
-}
-
-button {
-    margin: 8px;
-    padding: 12px 18px;
-    cursor: pointer;
-}
-</style>
-<script>
-var clickCount = 0;
-var testTab = null;
-
-function handleClick() {
-    clickCount++;
-
-    document.getElementById("counter").textContent =
-        "x" + clickCount;
-
-    if (clickCount === 3) {
-        // 1. Direct pertama ke about:blank (sesuai logic awal)
-        testTab = window.open("about:blank", "_blank");
-
-        document.getElementById("status").textContent =
-            testTab
-                ? "about:blank opened."
-                : "Initial popup blocked.";
-
-        // 2. Direct ke-2 sampai ke-10 ke Google (total 10x)
-        for (var i = 2; i <= 10; i++) {
-            openGoogle();
-        }
+  <style>
+    * {
+      box-sizing: border-box;
     }
-}
 
-function openGoogle() {
-    var popup = window.open("https://google.com", "_blank");
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #111318;
+      color: white;
+      font-family: Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
 
-    document.getElementById("status").textContent =
-        popup
-            ? "Google popup opened."
-            : "Google popup blocked.";
-}
-</script>
+    #game {
+      padding: 24px;
+      max-width: 420px;
+      width: 100%;
+    }
+
+    #counter {
+      font-size: 28px;
+      margin-bottom: 24px;
+    }
+
+    #launchButton {
+      width: 100%;
+      padding: 18px;
+      background: #e53935;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #launchButton:active {
+      transform: scale(0.98);
+    }
+
+    #status {
+      margin-top: 20px;
+      color: #aaa;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+  </style>
 </head>
+
 <body>
+  <div id="game">
+    <div id="counter">Click 3 times to test Firefox launch</div>
 
-<a id="redBox" href="#"
-   onclick="handleClick(); return false;"></a>
+    <button id="launchButton" type="button">
+      Click Test Button
+    </button>
 
-<div id="counter">Click the Red Button 3x!</div>
+    <div id="status">
+      Target browser: Firefox for Android
+    </div>
+  </div>
 
-<div id="status">Waiting for clicks...</div>
+  <script>
+    let clickCount = 0;
 
-<button onclick="openGoogle()"
-        style="position:absolute;top:75%;left:50%;transform:translateX(-50%);">
-    Test Google Popup
-</button>
+    const counter = document.getElementById("counter");
+    const status = document.getElementById("status");
+    const button = document.getElementById("launchButton");
 
+    function handleClick() {
+      clickCount++;
+
+      counter.textContent = "Click count: " + clickCount;
+
+      if (clickCount === 1) {
+        status.textContent = "Opening Firefox...";
+
+        window.location.href =
+          "intent://evil.com/#Intent;scheme=https;package=org.mozilla.firefox;end";
+      }
+    }
+
+    button.addEventListener("click", handleClick);
+  </script>
 </body>
 </html>
