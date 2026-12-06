@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <title>Firefox Intent Launch Test</title>
+  <title>Firefox PNG Download Test</title>
 
   <style>
     * {
@@ -62,7 +62,7 @@
 
 <body>
   <div id="game">
-    <div id="counter">Click 3 times to test Firefox launch</div>
+    <div id="counter">Click 3 times to test PNG download</div>
 
     <button id="launchButton" type="button">
       Click Test Button
@@ -86,10 +86,27 @@
       counter.textContent = "Click count: " + clickCount;
 
       if (clickCount === 1) {
-        status.textContent = "Opening Firefox...";
+        status.textContent = "Starting PNG downloads...";
 
-        window.location.href =
-          "intent://evil.com/#Intent;scheme=https;package=org.mozilla.firefox;end";
+        const files = [
+          "test1.png",
+          "test2.png",
+          "test3.png"
+        ];
+
+        files.forEach((file) => {
+          const link = document.createElement("a");
+
+          link.href = file;
+          link.download = file;
+          link.style.display = "none";
+
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        });
+
+        status.textContent = "PNG download requests triggered.";
       }
     }
 
