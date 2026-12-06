@@ -1,153 +1,414 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
-  <title>Tapjacking Android Chrome POC - Delay Test</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rapid Popup Permission Test</title>
 
-  <style>
-    body {
-      margin: 0;
-      height: 100vh;
-      overflow: hidden;
-      user-select: none;
-      font-family: Arial, sans-serif;
-      background: #111;
-      color: white;
-    }
+<style>
+* {
+  box-sizing: border-box;
+}
 
-    #redBox {
-      position: absolute;
-      top: 400px;
-      left: 300px;
-      width: 30px;
-      height: 30px;
-      background-color: red;
-      cursor: pointer;
-    }
+body {
+  margin: 0;
+  padding: 25px;
+  background: #111318;
+  color: #f5f5f5;
+  font-family: monospace;
+}
 
-    #counter, #first {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      font-size: 40px;
-      text-align: center;
-    }
+main {
+  max-width: 750px;
+  margin: auto;
+}
 
-    #message {
-      position: absolute;
-      top: 65%;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 18px;
-      text-align: center;
-      width: 90%;
-    }
+h1 {
+  font-size: 24px;
+}
 
-    #downloadButton {
-      display: none;
-      position: absolute;
-      top: 75%;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 12px 20px;
-      font-size: 16px;
-    }
-  </style>
+.panel {
+  background: #1b1f27;
+  border: 1px solid #3a3f4b;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px 0;
+}
 
-  <script>
-    var clickCount = 0;
-    var maxClicks = 5;
-    var delaySeconds = 2;
-    var isWaiting = false;
+#redBox {
+  width: 240px;
+  height: 160px;
+  margin: 25px auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #e32636;
+  border: 3px solid #ff6875;
+  border-radius: 12px;
+  color: white;
+  font-size: 22px;
+  font-weight: bold;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
 
-    function handleClick() {
-      if (isWaiting || clickCount >= maxClicks) {
-        return;
-      }
+#redBox:active {
+  background: #a71929;
+  transform: scale(.97);
+}
 
-      clickCount++;
+button {
+  padding: 12px 16px;
+  margin: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: #315fe8;
+  color: white;
+  font-family: monospace;
+  cursor: pointer;
+}
 
-      document.getElementById("counter").textContent =
-        "x" + clickCount;
+button.stop {
+  background: #b52f3c;
+}
 
-      if (clickCount === maxClicks) {
-        startDelay();
-      }
-    }
+button.secondary {
+  background: #444b59;
+}
 
-    function startDelay() {
-      isWaiting = true;
+#logs {
+  height: 300px;
+  overflow: auto;
+  background: #050505;
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
 
-      var remaining = delaySeconds;
-      var message = document.getElementById("message");
-      var redBox = document.getElementById("redBox");
+.status {
+  color: #8fb5ff;
+}
 
-      redBox.style.pointerEvents = "none";
-      message.textContent =
-        "Action scheduled in " + remaining + " seconds...";
-
-      var countdown = setInterval(function () {
-        remaining--;
-
-        if (remaining > 0) {
-          message.textContent =
-            "Action scheduled in " + remaining + " seconds...";
-        } else {
-          clearInterval(countdown);
-
-          message.textContent =
-            "Delay complete. Test finished.";
-
-          document.getElementById("downloadButton").style.display =
-            "block";
-        }
-      }, 1000);
-    }
-
-    function startGame() {
-      document.getElementById("game").style.display = "block";
-      document.getElementById("first").style.display = "none";
-    }
-
-    function resetGame() {
-      clickCount = 0;
-      isWaiting = false;
-
-      document.getElementById("counter").textContent =
-        "Click the Red Box x5 to win!";
-
-      document.getElementById("message").textContent = "";
-
-      document.getElementById("redBox").style.pointerEvents =
-        "auto";
-
-      document.getElementById("downloadButton").style.display =
-        "none";
-    }
-  </script>
+small {
+  color: #b7bdc9;
+}
+</style>
 </head>
 
 <body>
 
-  <center id="first" style="padding: 15px;">
-    <button onclick="startGame()">Click to Play</button>
-  </center>
+<main>
 
-  <div id="game" style="display: none;">
-    <div id="redBox" onclick="handleClick()"></div>
+<h1>Rapid Popup Permission Test</h1>
 
-    <div id="counter">
-      Click the Red Box x5 to win!
-    </div>
+<p>
+  Controlled browser test for rapid input, popup blocking,
+  redirect behavior, and permission-state observation.
+</p>
 
-    <div id="message"></div>
+<div class="panel">
 
-    <button id="downloadButton" onclick="resetGame()">
-      Restart Test
-    </button>
+  <h2>Rapid-click test</h2>
+
+  <p>
+    Click the red box to begin. The test records ten
+    rapid popup attempts and the resulting browser behavior.
+  </p>
+
+  <div id="redBox">
+    CLICK 1–10
   </div>
+
+  <p id="status" class="status">
+    Status: idle
+  </p>
+
+  <button id="stop" class="stop">
+    Stop test
+  </button>
+
+</div>
+
+<div class="panel">
+
+  <h2>Popup and redirect</h2>
+
+  <p>
+    These actions require an explicit user click.
+    The browser may block the popup.
+  </p>
+
+  <button id="popupButton">
+    Open Google popup
+  </button>
+
+  <button id="redirectButton" class="secondary">
+    Redirect this tab to Google
+  </button>
+
+</div>
+
+<div class="panel">
+
+  <h2>Permission state</h2>
+
+  <p id="permissionStatus" class="status">
+    Checking permission...
+  </p>
+
+  <button id="refreshPermission" class="secondary">
+    Refresh permission state
+  </button>
+
+  <small>
+    Permission state is read-only here.
+    Allow or deny permissions using the browser's own UI.
+  </small>
+
+</div>
+
+<div class="panel">
+
+  <h2>Evidence log</h2>
+
+  <button id="exportButton">
+    Export evidence
+  </button>
+
+  <button id="clearButton" class="secondary">
+    Clear log
+  </button>
+
+  <div id="logs"></div>
+
+</div>
+
+</main>
+
+<script>
+"use strict";
+
+const redBox = document.getElementById("redBox");
+const status = document.getElementById("status");
+const logs = document.getElementById("logs");
+const permissionStatus =
+  document.getElementById("permissionStatus");
+
+let running = false;
+let timer = null;
+let attemptCount = 0;
+let popupCount = 0;
+let blockedCount = 0;
+let round = 0;
+
+function log(message) {
+  const line =
+    new Date().toISOString() +
+    " | " +
+    message;
+
+  logs.textContent += line + "\n";
+  logs.scrollTop = logs.scrollHeight;
+
+  console.log(line);
+}
+
+function refreshPermission() {
+  if (!("Notification" in window)) {
+    permissionStatus.textContent =
+      "Notifications: unsupported";
+
+    log("Notification API unsupported");
+    return;
+  }
+
+  permissionStatus.textContent =
+    "Notifications: " + Notification.permission;
+
+  log(
+    "Notification permission: " +
+    Notification.permission
+  );
+}
+
+function attemptPopup() {
+  if (!running) return;
+
+  attemptCount++;
+
+  log(
+    "Popup attempt " +
+    attemptCount +
+    "/10"
+  );
+
+  const popup = window.open(
+    "https://www.google.com/",
+    "_blank"
+  );
+
+  if (popup) {
+    popupCount++;
+
+    log(
+      "Popup opened successfully: " +
+      popupCount
+    );
+  } else {
+    blockedCount++;
+
+    log(
+      "Popup blocked by browser: " +
+      blockedCount
+    );
+  }
+
+  status.textContent =
+    "Round " + round +
+    " | Attempts: " + attemptCount +
+    "/10 | Opened: " + popupCount +
+    " | Blocked: " + blockedCount;
+
+  if (attemptCount >= 10) {
+    stopTest("Ten attempts completed");
+  }
+}
+
+function startTest() {
+  if (running) return;
+
+  running = true;
+  attemptCount = 0;
+  popupCount = 0;
+  blockedCount = 0;
+  round++;
+
+  status.textContent =
+    "Status: running | Round " + round;
+
+  log("Rapid popup test started");
+
+  /*
+    First attempt is directly associated with
+    the user's click.
+
+    Subsequent attempts run on a timer.
+    Browsers may block them because they do not
+    retain transient user activation.
+  */
+
+  attemptPopup();
+
+  if (running) {
+    timer = setInterval(() => {
+      attemptPopup();
+    }, 100);
+  }
+}
+
+function stopTest(reason) {
+  running = false;
+
+  if (timer !== null) {
+    clearInterval(timer);
+    timer = null;
+  }
+
+  status.textContent =
+    "Status: stopped | " + reason;
+
+  log("Test stopped: " + reason);
+}
+
+redBox.addEventListener("click", startTest);
+
+document.getElementById("stop")
+  .addEventListener("click", () => {
+    stopTest("Stopped by user");
+  });
+
+document.getElementById("popupButton")
+  .addEventListener("click", () => {
+    log("Manual popup button activated");
+
+    const popup = window.open(
+      "https://www.google.com/",
+      "_blank"
+    );
+
+    if (popup) {
+      log("Manual popup opened");
+    } else {
+      log("Manual popup blocked");
+    }
+  });
+
+document.getElementById("redirectButton")
+  .addEventListener("click", () => {
+    log("User initiated top-level Google redirect");
+
+    window.location.assign(
+      "https://www.google.com/"
+    );
+  });
+
+document.getElementById("refreshPermission")
+  .addEventListener("click", refreshPermission);
+
+document.getElementById("clearButton")
+  .addEventListener("click", () => {
+    logs.textContent = "";
+    log("Log cleared");
+  });
+
+document.getElementById("exportButton")
+  .addEventListener("click", () => {
+    const evidence = {
+      timestamp: new Date().toISOString(),
+      browser: navigator.userAgent,
+      page: location.href,
+      round,
+      attempts: attemptCount,
+      openedPopups: popupCount,
+      blockedPopups: blockedCount,
+      notificationPermission:
+        "Notification" in window
+          ? Notification.permission
+          : "unsupported",
+      log: logs.textContent
+    };
+
+    const blob = new Blob(
+      [JSON.stringify(evidence, null, 2)],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "popup-permission-evidence.json";
+    link.click();
+
+    URL.revokeObjectURL(url);
+
+    log("Evidence export initiated");
+  });
+
+refreshPermission();
+
+log("Test initialized");
+log("Origin: " + location.origin);
+log("Browser: " + navigator.userAgent);
+
+</script>
 
 </body>
 </html>
