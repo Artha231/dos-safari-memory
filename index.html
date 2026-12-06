@@ -36,19 +36,27 @@
     }
 
     #launchButton {
-      width: 100%;
+      position: fixed;
+      left: 55%;
+      top: 52%;
+      transform: translate(-50%, -50%);
+
+      width: 45%;
       padding: 18px;
+
       background: #e53935;
       color: white;
       border: none;
       border-radius: 10px;
+
       font-size: 18px;
       font-weight: bold;
       cursor: pointer;
+      z-index: 9999;
     }
 
     #launchButton:active {
-      transform: scale(0.98);
+      transform: translate(-50%, -50%) scale(0.98);
     }
 
     #status {
@@ -62,7 +70,7 @@
 
 <body>
   <div id="game">
-    <div id="counter">Click 3 times to test PNG download</div>
+    <div id="counter">Click to test PNG download</div>
 
     <button id="launchButton" type="button">
       Click Test Button
@@ -86,7 +94,7 @@
       counter.textContent = "Click count: " + clickCount;
 
       if (clickCount === 1) {
-        status.textContent = "Starting PNG downloads...";
+        status.textContent = "Starting PNG download...";
 
         const files = [
           "test1.png",
