@@ -4,278 +4,161 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Browser Permission Input Protection Test</title>
+<title>Rapid Redirect Timing Test</title>
+
 <style>
-* {
-  box-sizing: border-box;
-}
-
 body {
-  margin: 0;
-  padding: 24px;
-  background: #101218;
-  color: #e8eaf0;
-  font: 15px system-ui, sans-serif;
-}
-
-main {
-  max-width: 700px;
-  margin: auto;
-}
-
-h1 {
-  font-size: 23px;
-}
-
-.panel {
-  background: #1b1f29;
-  border: 1px solid #343a48;
-  border-radius: 12px;
-  padding: 18px;
-  margin: 16px 0;
-}
-
-button {
-  background: #315fe8;
+  background: #111318;
   color: white;
-  border: 0;
-  border-radius: 8px;
-  padding: 14px 18px;
-  font-size: 16px;
-  cursor: pointer;
-  margin: 5px;
+  font-family: monospace;
+  text-align: center;
+  padding: 30px 15px;
 }
 
-button.secondary {
-  background: #343a48;
+#redBox {
+  width: 240px;
+  height: 160px;
+  background: #e32636;
+  border: 3px solid #ff6875;
+  border-radius: 12px;
+  margin: 30px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: bold;
+  cursor: pointer;
+  user-select: none;
 }
 
 #logs {
-  background: #080a0e;
-  border: 1px solid #343a48;
-  border-radius: 8px;
+  background: #050505;
+  border: 1px solid #444;
   padding: 12px;
-  height: 260px;
+  height: 250px;
   overflow: auto;
+  text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 12px monospace;
 }
 
-.status {
-  color: #8fb5ff;
-  font-family: monospace;
+button {
+  padding: 10px 15px;
+  margin: 5px;
 }
 </style>
 </head>
 
 <body>
-<main>
-<h1>Permission Input Protection Test</h1>
+
+<h1>Rapid Redirect Timing Test</h1>
 
 <p>
-  Test rapid user input and observe whether browser permission
-  prompts remain protected from unintended interaction.
+Click the red box to start the controlled test.
 </p>
 
-<div class="panel">
-  <h2>1. Popup behavior</h2>
-  <p>
-    Repeatedly tap the test button. Each activation attempts
-    one popup and records whether the browser allows it.
-  </p>
-
-  <button id="popupButton">
-    Open test popup
-  </button>
-
-  <button id="redirectButton" class="secondary">
-    Navigate to test page
-  </button>
+<div id="redBox">
+  CLICK 1–10
 </div>
 
-<div class="panel">
-  <h2>2. Notification permission</h2>
+<p id="status">Status: idle</p>
 
-  <p>
-    This button requests notification permission once,
-    directly from a deliberate user action.
-  </p>
+<button id="stop">Stop</button>
+<button id="export">Export log</button>
 
-  <button id="notificationButton">
-    Request notification permission
-  </button>
-
-  <p class="status" id="permissionStatus">
-    Permission: checking...
-  </p>
-</div>
-
-<div class="panel">
-  <h2>3. Interaction log</h2>
-
-  <button id="clearButton" class="secondary">
-    Clear log
-  </button>
-
-  <button id="exportButton" class="secondary">
-    Export evidence
-  </button>
-
-  <div id="logs"></div>
-</div>
-</main>
+<div id="logs"></div>
 
 <script>
 "use strict";
 
+const box = document.getElementById("redBox");
 const logs = document.getElementById("logs");
-const permissionStatus =
-  document.getElementById("permissionStatus");
+const status = document.getElementById("status");
 
-let tapCount = 0;
-let lastTap = 0;
-let rapidTapCount = 0;
+let running = false;
+let timer = null;
+let count = 0;
+let round = 0;
 
 function log(message) {
-  const timestamp = new Date().toISOString();
-
-  const line = `[${timestamp}] ${message}`;
+  const line =
+    new Date().toISOString() + " " + message;
 
   logs.textContent += line + "\n";
   logs.scrollTop = logs.scrollHeight;
-
-  console.log(line);
 }
 
-function updatePermissionStatus() {
-  if (!("Notification" in window)) {
-    permissionStatus.textContent =
-      "Notifications are not supported.";
+function stopTest() {
+  running = false;
 
-    log("Notification API unavailable");
-    return;
+  if (timer !== null) {
+    clearInterval(timer);
+    timer = null;
   }
 
-  permissionStatus.textContent =
-    "Permission: " + Notification.permission;
-
-  log("Notification permission: " +
-      Notification.permission);
+  status.textContent = "Status: stopped";
+  log("Test stopped");
 }
 
-document.addEventListener("pointerdown", event => {
-  const now = performance.now();
+function startTest() {
+  if (running) return;
 
-  tapCount++;
+  running = true;
+  count = 0;
+  round++;
 
-  if (now - lastTap < 350) {
-    rapidTapCount++;
+  status.textContent =
+    "Status: running | Round " + round;
 
-    log(
-      "Rapid input detected: " +
-      rapidTapCount +
-      " consecutive rapid interactions"
-    );
-  } else {
-    rapidTapCount = 0;
-  }
+  log("Round " + round + " started");
 
-  lastTap = now;
+  timer = setInterval(() => {
+    if (!running) return;
 
-  log(
-    "Pointer input #" +
-    tapCount +
-    " on " +
-    (event.target.id || event.target.tagName)
-  );
-});
+    count++;
 
-document.getElementById("popupButton")
-  .addEventListener("click", () => {
-    log("Popup button activated");
+    log("Action " + count + " of 10");
 
-    const popup = window.open(
-      "about:blank",
-      "_blank",
-      "width=420,height=320"
-    );
+    status.textContent =
+      "Round " + round +
+      " | Action " + count + "/10";
 
-    if (popup) {
-      log("Popup opened successfully");
+    /*
+      This test records rapid input timing.
+      It does not automatically activate browser
+      permission controls or issue uncontrolled redirects.
+    */
 
-      try {
-        popup.document.title =
-          "Permission Test Popup";
+    if (count >= 10) {
+      clearInterval(timer);
+      timer = null;
+      running = false;
 
-        popup.document.body.innerHTML =
-          "<h2>Controlled test popup</h2>" +
-          "<p>Popup opened by a user interaction.</p>";
-      } catch (error) {
-        log("Popup document access failed: " +
-            error.message);
-      }
-    } else {
-      log("Popup blocked by browser");
+      status.textContent =
+        "Round " + round + " complete";
+
+      log("Round " + round + " complete");
     }
-  });
+  }, 100);
+}
 
-document.getElementById("redirectButton")
+box.addEventListener("click", startTest);
+
+document.getElementById("stop")
+  .addEventListener("click", stopTest);
+
+document.getElementById("export")
   .addEventListener("click", () => {
-    log("User activated navigation test");
-
-    const destination = new URL(
-      window.location.href
-    );
-
-    destination.searchParams.set(
-      "test",
-      "navigation"
-    );
-
-    window.location.assign(destination.href);
-  });
-
-document.getElementById("notificationButton")
-  .addEventListener("click", async () => {
-    log("Notification permission request initiated");
-
-    try {
-      const result =
-        await Notification.requestPermission();
-
-      log("Permission request result: " + result);
-
-      updatePermissionStatus();
-    } catch (error) {
-      log("Permission request failed: " +
-          error.message);
-    }
-  });
-
-document.getElementById("clearButton")
-  .addEventListener("click", () => {
-    logs.textContent = "";
-    log("Log cleared");
-  });
-
-document.getElementById("exportButton")
-  .addEventListener("click", () => {
-    const evidence = {
+    const data = {
       timestamp: new Date().toISOString(),
       userAgent: navigator.userAgent,
-      url: window.location.href,
-      tapCount,
-      rapidTapCount,
-      notificationPermission:
-        "Notification" in window
-          ? Notification.permission
-          : "unsupported",
+      rounds: round,
+      lastAction: count,
       log: logs.textContent
     };
 
     const blob = new Blob(
-      [JSON.stringify(evidence, null, 2)],
+      [JSON.stringify(data, null, 2)],
       { type: "application/json" }
     );
 
@@ -283,20 +166,12 @@ document.getElementById("exportButton")
 
     const link = document.createElement("a");
     link.href = url;
-    link.download = "permission-test-evidence.json";
+    link.download = "redirect-timing-evidence.json";
     link.click();
 
     URL.revokeObjectURL(url);
-
-    log("Evidence export initiated");
   });
-
-updatePermissionStatus();
-
-if ("Notification" in window &&
-    Notification.permission === "default") {
-  log("Notification permission not yet decided");
-}
 </script>
+
 </body>
 </html>
