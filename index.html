@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>ASTR4 - Popup Blocker Test</title>
+    <title>Popup Blocker Test</title>
 
     <style>
         body {
@@ -28,7 +28,7 @@
             cursor: pointer;
         }
 
-        #counter, #first {
+        #counter {
             position: absolute;
             top: 50%;
             left: 50%;
@@ -37,23 +37,14 @@
             text-align: center;
         }
 
-        #testButton {
+        #status {
             position: absolute;
             top: 65%;
             left: 50%;
             transform: translateX(-50%);
-            padding: 12px 20px;
-            font-size: 16px;
-            cursor: pointer;
-        }
-
-        #status {
-            position: absolute;
-            top: 75%;
-            left: 50%;
-            transform: translateX(-50%);
-            font-size: 14px;
+            width: 90%;
             text-align: center;
+            font-size: 16px;
         }
     </style>
 
@@ -66,36 +57,28 @@
             document.getElementById("counter").textContent =
                 "x" + clickCount;
 
-            if (clickCount == 1) {
-                window.open("https://www.google.com", "_blank");
+            if (clickCount === 3) {
+                testPopupBlocker();
             }
         }
 
         function testPopupBlocker() {
-            var opened = 0;
-            var blocked = 0;
+            var popup = window.open(
+                "https://www.google.com",
+                "_blank"
+            );
 
-            for (var i = 0; i < 10; i++) {
-                var popup = window.open(
-                    "https://www.google.com",
-                    "_blank"
-                );
+            if (popup) {
+                document.getElementById("status").textContent =
+                    "Popup opened successfully.";
 
-                if (popup) {
-                    opened++;
-                } else {
-                    blocked++;
-                }
+                console.log("Popup allowed.");
+            } else {
+                document.getElementById("status").textContent =
+                    "Popup blocked by browser.";
+
+                console.log("Popup blocked.");
             }
-
-            var result =
-                "Opened: " + opened +
-                " | Blocked: " + blocked;
-
-            document.getElementById("status").textContent =
-                result;
-
-            console.log(result);
         }
     </script>
 </head>
@@ -109,17 +92,11 @@
         </a>
 
         <div id="counter">
-            Click 3x the Red Button to win!
+            Click the Red Button 3x!
         </div>
 
-        <button
-            id="testButton"
-            onclick="testPopupBlocker()">
-            Test Popup Blocker
-        </button>
-
         <div id="status">
-            Popup test not started.
+            Waiting for clicks...
         </div>
     </div>
 </body>
