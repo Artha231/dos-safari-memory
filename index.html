@@ -3,131 +3,165 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Audit Hardware State & Audio Focus Leakage</title>
+    <title>Uji Pemutar MP3 via Web Audio API</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background-color: #121212;
             color: #e0e0e0;
-            padding: 16px;
+            padding: 18px;
             line-height: 1.5;
         }
-        h2 { font-size: 1.05rem; color: #4fc3f7; margin-bottom: 12px; border-bottom: 1px solid #333; padding-bottom: 6px; }
+        h2 { font-size: 1.1rem; color: #4fc3f7; margin-bottom: 14px; border-bottom: 1px solid #333; padding-bottom: 8px; }
         .card {
             background: #1e1e1e;
             border: 1px solid #333;
-            border-radius: 8px;
-            padding: 12px;
-            margin-bottom: 12px;
-            font-size: 0.82rem;
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 14px;
         }
-        .label { color: #9e9e9e; display: block; font-size: 0.72rem; margin-bottom: 4px; }
-        .val { font-weight: bold; }
+        .label { color: #9e9e9e; font-size: 0.78rem; display: block; margin-bottom: 6px; }
+        input[type="file"] {
+            width: 100%;
+            padding: 8px;
+            background: #263238;
+            border: 1px dashed #4fc3f7;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 0.85rem;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        button {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            cursor: pointer;
+            color: #fff;
+        }
+        #playBtn { background: #00897b; }
+        #playBtn:disabled { background: #37474f; color: #78909c; cursor: not-allowed; }
+        #stopBtn { background: #c62828; }
+        #stopBtn:disabled { background: #37474f; color: #78909c; cursor: not-allowed; }
+        .status-text { font-family: monospace; font-size: 0.82rem; margin-top: 8px; }
         .ok { color: #81c784; }
         .warn { color: #ffb74d; }
         .alert { color: #ff5252; }
-        button {
-            background: #00897b;
-            color: white;
-            border: none;
-            padding: 10px 14px;
-            border-radius: 6px;
-            font-weight: bold;
-            width: 100%;
-            margin-bottom: 12px;
-            cursor: pointer;
-        }
-        .log-box {
-            max-height: 220px;
-            overflow-y: auto;
-            background: #0d0d0d;
-            padding: 10px;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            border: 1px solid #2c2c2c;
-        }
     </style>
 </head>
 <body>
-    <h2>Audit Hardware & Audio Focus State (Background)</h2>
-
-    <button id="startBtn">Mulai Pemantauan AudioContext & Hardware</button>
+    <h2>Penguji Musik MP3 (Web Audio API Buffer)</h2>
 
     <div class="card">
-        <span class="label">Status AudioContext & Sample Rate</span>
-        <div id="ctx-info" class="val warn">Belum diinisialisasi</div>
+        <span class="label">1. Pilih File Musik dari Perangkat (MP3 / WAV / OGG)</span>
+        <input type="file" id="audioFile" accept="audio/*">
+        
+        <div class="controls">
+            <button id="playBtn" disabled>Putar Musik</button>
+            <button id="stopBtn" disabled>Hentikan</button>
+        </div>
+
+        <div id="fileStatus" class="status-text warn">Status: Belum ada file dipilih.</div>
     </div>
 
     <div class="card">
-        <span class="label">Log Perubahan Perangkat & Interupsi (Saat Hidden/Visible)</span>
-        <div id="hw-log" class="log-box">Menunggu inisialisasi...</div>
+        <span class="label">2. Pemantauan Status Latar Belakang</span>
+        <div id="bgStatus" class="status-text ok">Visibilitas: VISIBLE | AudioContext: IDLE</div>
     </div>
 
     <script>
-        let ctx = null;
-        let osc = null;
-        const logBox = document.getElementById('hw-log');
-        const ctxInfo = document.getElementById('ctx-info');
+        let audioCtx = null;
+        let audioBuffer = null;
+        let sourceNode = null;
+        let isPlaying = false;
 
-        function addLog(msg, type = '') {
-            const time = new Date().toLocaleTimeString();
+        const fileInput = document.getElementById('audioFile');
+        const playBtn = document.getElementById('playBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const fileStatus = document.getElementById('fileStatus');
+        const bgStatus = document.getElementById('bgStatus');
+
+        // 1. Membaca dan mendekode file MP3 ke memori AudioBuffer
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            stopAudio();
+            fileStatus.className = 'status-text warn';
+            fileStatus.innerText = `Memproses "${file.name}"...`;
+            playBtn.disabled = true;
+
+            try {
+                if (!audioCtx) {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new Ctx();
+                }
+
+                const arrayBuffer = await file.arrayBuffer();
+                audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+                fileStatus.className = 'status-text ok';
+                fileStatus.innerText = `Siap diputar: ${file.name} (${Math.round(audioBuffer.duration)} detik)`;
+                playBtn.disabled = false;
+            } catch (err) {
+                fileStatus.className = 'status-text alert';
+                fileStatus.innerText = `Gagal membaca file audio: ${err.message}`;
+            }
+        });
+
+        // 2. Memutar AudioBuffer melalui AudioContext
+        playBtn.addEventListener('click', async () => {
+            if (!audioBuffer || isPlaying) return;
+
+            if (audioCtx.state === 'suspended') {
+                await audioCtx.resume();
+            }
+
+            sourceNode = audioCtx.createBufferSource();
+            sourceNode.buffer = audioBuffer;
+            sourceNode.loop = true; // Putar berulang agar mudah diuji di latar belakang
+            sourceNode.connect(audioCtx.destination);
+            sourceNode.start(0);
+
+            isPlaying = true;
+            playBtn.disabled = true;
+            stopBtn.disabled = false;
+            fileStatus.className = 'status-text ok';
+            fileStatus.innerText = 'Musik sedang berputar (Coba minimize Edge atau kunci layar)';
+        });
+
+        // 3. Menghentikan pemutaran
+        function stopAudio() {
+            if (sourceNode && isPlaying) {
+                try { sourceNode.stop(); } catch (e) {}
+                sourceNode.disconnect();
+                sourceNode = null;
+            }
+            isPlaying = false;
+            playBtn.disabled = !audioBuffer;
+            stopBtn.disabled = true;
+            if (audioBuffer) {
+                fileStatus.className = 'status-text warn';
+                fileStatus.innerText = 'Pemutaran dihentikan.';
+            }
+        }
+
+        stopBtn.addEventListener('click', stopAudio);
+
+        // 4. Pantau apakah AudioContext tetap running saat halaman disembunyikan
+        setInterval(() => {
             const vis = document.visibilityState.toUpperCase();
-            const colorClass = type === 'alert' ? 'alert' : (type === 'warn' ? 'warn' : 'ok');
-            logBox.innerHTML = `<div class="${colorClass}">[${time}] [${vis}] ${msg}</div>` + logBox.innerHTML;
-        }
-
-        // 1. Memantau event 'devicechange' (Deteksi sambung/putus Bluetooth atau Headset)
-        if (navigator.mediaDevices && 'ondevicechange' in navigator.mediaDevices) {
-            navigator.mediaDevices.addEventListener('devicechange', async () => {
-                let deviceCount = 'unknown';
-                try {
-                    const devices = await navigator.mediaDevices.enumerateDevices();
-                    deviceCount = devices.length;
-                } catch (e) {}
-
-                const isHidden = document.visibilityState === 'hidden';
-                addLog(
-                    `EVENT devicechange terdeteksi! Total device terenumerasi: ${deviceCount}`,
-                    isHidden ? 'alert' : 'warn'
-                );
-            });
-        } else {
-            addLog('navigator.mediaDevices.ondevicechange tidak didukung di konteks ini.', 'warn');
-        }
-
-        // 2. Inisialisasi AudioContext & pemantauan perubahan state/hardware
-        document.getElementById('startBtn').addEventListener('click', () => {
-            if (ctx) return;
-
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            ctx = new Ctx();
-
-            // Menggunakan gain 0 (silent) agar tidak bising saat menguji sensor hardware
-            const gain = ctx.createGain();
-            gain.gain.value = 0.001; 
-
-            osc = ctx.createOscillator();
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-
-            ctxInfo.className = 'val ok';
-            ctxInfo.innerText = `State: ${ctx.state} | SampleRate: ${ctx.sampleRate}Hz | BaseLatency: ${ctx.baseLatency || 'N/A'}`;
-            addLog(`AudioContext dimulai (SampleRate: ${ctx.sampleRate}Hz). Silakan minimize Edge & tes sambung/putus Bluetooth atau putar media lain.`);
-
-            // Pantau perubahan state internal AudioContext (misal: 'running', 'suspended', 'interrupted')
-            ctx.addEventListener('statechange', () => {
-                const isHidden = document.visibilityState === 'hidden';
-                ctxInfo.innerText = `State: ${ctx.state} | SampleRate: ${ctx.sampleRate}Hz`;
-                addLog(`AudioContext state berubah menjadi -> ${ctx.state.toUpperCase()}`, isHidden ? 'alert' : 'warn');
-            });
-        });
-
-        // 3. Catat perubahan visibilitas layar
-        document.addEventListener('visibilitychange', () => {
-            addLog(`Visibilitas halaman berubah -> ${document.visibilityState.toUpperCase()}`);
-        });
+            const ctxState = audioCtx ? audioCtx.state.toUpperCase() : 'IDLE';
+            bgStatus.innerText = `Visibilitas: ${vis} | AudioContext: ${ctxState}`;
+            bgStatus.className = (vis === 'HIDDEN' && ctxState === 'RUNNING') ? 'status-text alert' : 'status-text ok';
+        }, 500);
     </script>
 </body>
 </html>
