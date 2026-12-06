@@ -2,139 +2,161 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Popup Blocker Test</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<style>
-    body {
-        margin: 0;
-        height: 100vh;
-        overflow: hidden;
-        user-select: none;
-        font-family: Arial, sans-serif;
-        background: #111;
-        color: white;
-    }
+    <title>Popup Blocker Test</title>
 
-    #redBox {
-        position: absolute;
-        top: 10px;
-        right: 50px;
-        width: 30px;
-        height: 30px;
-        background-color: red;
-        cursor: pointer;
-    }
-
-    #counter {
-        position: absolute;
-        top: 40%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        font-size: 40px;
-        text-align: center;
-    }
-
-    #status {
-        position: absolute;
-        top: 60%;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 90%;
-        text-align: center;
-        font-size: 16px;
-    }
-
-    #logs {
-        position: absolute;
-        top: 70%;
-        left: 5%;
-        width: 90%;
-        max-height: 25%;
-        overflow-y: auto;
-        font-size: 12px;
-        color: #00ff88;
-    }
-</style>
-
-<script>
-var clickCount = 0;
-
-function handleClick() {
-    clickCount++;
-
-    document.getElementById("counter").textContent =
-        "x" + clickCount;
-
-    if (clickCount === 3) {
-        testPopupBlocker();
-    }
-}
-
-function testPopupBlocker() {
-    var total = 10;
-    var success = 0;
-    var blocked = 0;
-
-    var logs = document.getElementById("logs");
-    logs.innerHTML = "";
-
-    document.getElementById("status").textContent =
-        "Testing popup blocker...";
-
-    for (var i = 0; i < total; i++) {
-        var popup = window.open(
-            "https://www.google.com",
-            "_blank"
-        );
-
-        if (popup) {
-            success++;
-
-            logs.innerHTML +=
-                "Popup " + (i + 1) + ": OPENED<br>";
-        } else {
-            blocked++;
-
-            logs.innerHTML +=
-                "Popup " + (i + 1) + ": BLOCKED<br>";
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            font-family: Arial, sans-serif;
+            background: #111;
+            color: white;
         }
-    }
 
-    document.getElementById("status").textContent =
-        "Attempts: " + total +
-        " | Opened: " + success +
-        " | Blocked: " + blocked;
+        #redBox {
+            position: absolute;
+            top: 10px;
+            right: 50px;
+            width: 30px;
+            height: 30px;
+            background-color: red;
+            cursor: pointer;
+        }
 
-    console.log({
-        attempts: total,
-        opened: success,
-        blocked: blocked
-    });
-}
-</script>
+        #counter {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 40px;
+            text-align: center;
+        }
+
+        #status {
+            position: absolute;
+            top: 60%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            text-align: center;
+            font-size: 16px;
+        }
+
+        #logs {
+            position: absolute;
+            top: 70%;
+            left: 5%;
+            width: 90%;
+            max-height: 25%;
+            overflow-y: auto;
+            font-size: 12px;
+            color: #00ff88;
+        }
+    </style>
+
+    <script>
+        var clickCount = 0;
+        var testStarted = false;
+
+        function handleClick() {
+            if (testStarted) return;
+
+            clickCount++;
+
+            document.getElementById("counter").textContent =
+                "x" + clickCount;
+
+            if (clickCount === 3) {
+                testStarted = true;
+                startCountdown(3);
+            }
+        }
+
+        function startCountdown(seconds) {
+            var remaining = seconds;
+
+            document.getElementById("status").textContent =
+                "Popup test starting in " + remaining + "...";
+
+            var countdown = setInterval(function() {
+                remaining--;
+
+                if (remaining > 0) {
+                    document.getElementById("status").textContent =
+                        "Popup test starting in " + remaining + "...";
+                } else {
+                    clearInterval(countdown);
+                    testPopupBlocker();
+                }
+            }, 1000);
+        }
+
+        function testPopupBlocker() {
+            var total = 10;
+            var success = 0;
+            var blocked = 0;
+
+            var logs = document.getElementById("logs");
+            logs.innerHTML = "";
+
+            document.getElementById("status").textContent =
+                "Testing popup blocker...";
+
+            for (var i = 0; i < total; i++) {
+                var popup = window.open(
+                    "https://www.google.com",
+                    "_blank"
+                );
+
+                if (popup) {
+                    success++;
+
+                    logs.innerHTML +=
+                        "Popup " + (i + 1) + ": OPENED<br>";
+                } else {
+                    blocked++;
+
+                    logs.innerHTML +=
+                        "Popup " + (i + 1) + ": BLOCKED<br>";
+                }
+            }
+
+            document.getElementById("status").textContent =
+                "Attempts: " + total +
+                " | Opened: " + success +
+                " | Blocked: " + blocked;
+
+            console.log({
+                attempts: total,
+                opened: success,
+                blocked: blocked
+            });
+        }
+    </script>
 </head>
 
 <body>
+    <div id="game">
+        <a
+            id="redBox"
+            href="#"
+            onclick="handleClick(); return false;">
+        </a>
 
-<div id="game">
-    <a
-        id="redBox"
-        href="#"
-        onclick="handleClick(); return false;">
-    </a>
+        <div id="counter">
+            Click the Red Button 3x!
+        </div>
 
-    <div id="counter">
-        Click the Red Button 3x!
+        <div id="status">
+            Waiting for clicks...
+        </div>
+
+        <div id="logs"></div>
     </div>
-
-    <div id="status">
-        Waiting for clicks...
-    </div>
-
-    <div id="logs"></div>
-</div>
-
 </body>
 </html>
