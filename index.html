@@ -1,14 +1,22 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>Tapjacking Android Chrome POC</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+  <title>Firefox Android Intent Test</title>
+
   <style>
     body {
       margin: 0;
       height: 100vh;
       overflow: hidden;
       user-select: none;
+      font-family: Arial, sans-serif;
+      background: #111318;
+      color: white;
     }
 
     #redBox {
@@ -26,29 +34,46 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      font-size: 40px;
-    }
-  </style>
-  <script>
-        function requestCameraPermission() {
-      // Get access to the camera
-      navigator.mediaDevices.getUserMedia({ video: true })
-        .then(function (stream) {
-          console.log('Camera permission granted.');
-        })
-        .catch(function (error) {
-          console.error('Error accessing the camera:', error);
-        });
+      font-size: 28px;
+      text-align: center;
     }
 
+    #first {
+      padding: 15px;
+      width: 90%;
+    }
+
+    button {
+      padding: 14px 20px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    #intentButton {
+      position: absolute;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #2878e8;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+  </style>
+
+  <script>
     var clickCount = 0;
 
     function handleClick() {
       clickCount++;
-      document.getElementById("counter").innerHTML = "x" + clickCount;
+
+      document.getElementById("counter").innerHTML =
+        "x" + clickCount;
 
       if (clickCount == 5) {
-        document.getElementById("download").click();
+        document.getElementById("counter").innerHTML =
+          "Game test completed!";
       }
     }
 
@@ -56,20 +81,31 @@
       document.getElementById("game").style.display = "block";
       document.getElementById("first").style.display = "none";
     }
-    
+
+    function openFirefoxTest() {
+      window.location.href =
+        "intent://example.com/#Intent;scheme=https;package=org.mozilla.firefox;end";
+    }
   </script>
 </head>
+
 <body>
-  <center id="first" style="padding: 15px;">
+
+  <center id="first">
     <button onclick="startGame()">Click to Play</button>
   </center>
-  <a href="data:application/vnd.android.package-archive;base64,UGVhY2UgQmUgVXBvbiBZb3U=" download="game.apk" id="download" hidden>Download APK</a>
 
   <div id="game" style="display: none;">
     <div id="redBox" onclick="handleClick()"></div>
-    <div id="counter">Click the Red Box x6 to win!</div>
+
+    <div id="counter">
+      Click the Red Box x5 to test!
+    </div>
+
+    <button id="intentButton" onclick="openFirefoxTest()">
+      Open Firefox Test
+    </button>
   </div>
 
 </body>
-
 </html>
