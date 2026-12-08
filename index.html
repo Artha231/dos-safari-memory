@@ -1,9 +1,9 @@
 
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Camera Permission PoC</title>
+<title>Camera Permission Origin PoC</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <style>
@@ -20,18 +20,27 @@ button {
   border: none;
   background: #007aff;
   color: #fff;
-  margin: 5px;
+  cursor: pointer;
 }
 
 #panel {
   display: none;
   max-width: 420px;
-  margin: 60px auto;
+  margin: 80px auto;
   background: #fff;
   padding: 24px;
   border-radius: 16px;
   box-shadow: 0 20px 60px rgba(0,0,0,.2);
   text-align: center;
+}
+
+video {
+  display: none;
+  width: 100%;
+  max-width: 320px;
+  margin: 15px auto;
+  border-radius: 12px;
+  background: #000;
 }
 
 .notice {
@@ -40,25 +49,10 @@ button {
   color: #b00020;
 }
 
-video {
-  width: 100%;
-  max-width: 360px;
-  background: #111;
-  border-radius: 12px;
-  margin-top: 15px;
-}
-
-#logs {
-  margin-top: 20px;
-  padding: 12px;
-  background: #111;
-  color: #00ff88;
-  font: 12px monospace;
-  text-align: left;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  max-height: 220px;
-  overflow-y: auto;
+#cameraStatus {
+  font-size: 14px;
+  color: #555;
+  overflow-wrap: anywhere;
 }
 </style>
 </head>
@@ -70,120 +64,74 @@ video {
 </div>
 
 <div id="panel">
-
-  <h2>Camera Permission Test</h2>
+  <h2>Request Camera</h2>
 
   <p>
-    Tap the button below to request camera access.
+    Tap the button below to request camera permission.
   </p>
 
-  <button id="cameraButton">Request Camera</button>
-  <button id="stopButton">Stop Camera</button>
+  <button id="cameraButton">Open Camera</button>
 
-  <video id="preview" autoplay playsinline muted></video>
+  <video id="camera" autoplay playsinline muted></video>
 
-  <p id="output">Camera: inactive</p>
+  <p id="cameraStatus">Camera: -</p>
+
+  <button id="stopButton" style="display:none;background:#555;">
+    Stop Camera
+  </button>
 
   <div class="notice">
-    Demo only — camera permission is controlled by the browser.
+    Demo only — observe the origin shown in the permission dialog.
   </div>
-
-  <div id="logs">Logs:</div>
-
 </div>
 
 <script>
-const panel = document.getElementById('panel');
-const trigger = document.getElementById('trigger');
-const cameraButton = document.getElementById('cameraButton');
-const stopButton = document.getElementById('stopButton');
-const preview = document.getElementById('preview');
-const output = document.getElementById('output');
-const logs = document.getElementById('logs');
+const panel = document.getElementById("panel");
+const trigger = document.getElementById("trigger");
+const cameraButton = document.getElementById("cameraButton");
+const stopButton = document.getElementById("stopButton");
+const camera = document.getElementById("camera");
+const cameraStatus = document.getElementById("cameraStatus");
 
 let cameraStream = null;
 
-/* Local forensic logger */
-function logEvent(type, extra = {}) {
-  const data = {
-    type,
-    ts: performance.now().toFixed(3),
-    epoch: Date.now(),
-    url: location.href,
-    origin: location.origin,
-    visibility: document.visibilityState,
-    readyState: document.readyState,
-    ...extra
-  };
-
-  console.log(data);
-
-  logs.textContent +=
-    "\n" + JSON.stringify(data, null, 2);
-}
-
-/* Step 1: URL manipulation */
-trigger.onclick = () => {
-  logEvent("poc_started");
-
-  history.pushState({}, '', '/trusted');
-
-  logEvent("pushstate_done", {
-    newPath: location.pathname
-  });
-
-  panel.style.display = 'block';
-};
-
-/* Step 2: Explicit camera permission request */
-cameraButton.onclick = async () => {
-
-  logEvent("camera_requested");
-
+/* Camera permission request */
+async function getCamera() {
   if (!navigator.mediaDevices ||
       !navigator.mediaDevices.getUserMedia) {
-
-    output.textContent =
-      "Camera API unavailable. Use HTTPS or localhost.";
-
-    logEvent("camera_api_unavailable");
+    cameraStatus.textContent =
+      "Camera API unavailable. Use HTTPS.";
     return;
   }
 
   try {
+    cameraStatus.textContent =
+      "Requesting camera permission...";
 
     cameraStream =
       await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: "environment"
+          facingMode: "user"
         },
         audio: false
       });
 
-    preview.srcObject = cameraStream;
+    camera.srcObject = cameraStream;
+    camera.style.display = "block";
 
-    output.textContent = "Camera: active";
+    stopButton.style.display = "inline-block";
 
-    logEvent("camera_success", {
-      videoTracks:
-        cameraStream.getVideoTracks().length
-    });
+    cameraStatus.textContent =
+      "Camera permission granted";
 
   } catch (error) {
-
-    output.textContent =
+    cameraStatus.textContent =
       "Camera error: " + error.name;
-
-    logEvent("camera_error", {
-      name: error.name,
-      message: error.message
-    });
   }
-};
+}
 
 /* Stop camera */
-stopButton.onclick = () => {
-
+function stopCamera() {
   if (cameraStream) {
     cameraStream.getTracks().forEach(track => {
       track.stop();
@@ -192,37 +140,38 @@ stopButton.onclick = () => {
     cameraStream = null;
   }
 
-  preview.srcObject = null;
-  output.textContent = "Camera: stopped";
+  camera.srcObject = null;
+  camera.style.display = "none";
+  stopButton.style.display = "none";
 
-  logEvent("camera_stopped");
+  cameraStatus.textContent = "Camera stopped";
+}
+
+/* Step 1: URL manipulation */
+trigger.onclick = () => {
+  history.pushState({}, "", "/trusted");
+
+  panel.style.display = "block";
 };
 
-/* Navigation lifecycle logging */
-window.addEventListener('pageshow', () => {
+/* Step 2: Request camera from user interaction */
+cameraButton.onclick = () => {
+  getCamera();
+};
 
-  logEvent("pageshow");
+stopButton.onclick = () => {
+  stopCamera();
+};
 
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-
-      setTimeout(() => {
-
-        logEvent("navigation_test_ready", {
-          note: "Navigation race can be tested manually."
-        });
-
-      }, 80);
-
-    });
-  });
+/* Clean up camera when leaving the page */
+window.addEventListener("pagehide", () => {
+  stopCamera();
 });
 
-/* Log navigation changes */
-window.addEventListener('popstate', () => {
-  logEvent("popstate", {
-    currentPath: location.pathname
-  });
+/* Observe page lifecycle */
+window.addEventListener("pageshow", () => {
+  cameraStatus.textContent =
+    "Page origin: " + location.origin;
 });
 </script>
 
