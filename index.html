@@ -1,108 +1,47 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-  <title>Firefox Intent Launch Test</title>
-
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: #111318;
-      color: white;
-      font-family: Arial, sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-    }
-
-    #game {
-      padding: 24px;
-      max-width: 420px;
-      width: 100%;
-    }
-
-    #counter {
-      font-size: 28px;
-      margin-bottom: 24px;
-    }
-
-    #launchButton {
-      width: 80px;
-      height: 80px;
-      border-radius: 50%;
-      background: #e53935;
-      color: white;
-      border: none;
-      font-size: 16px;
-      font-weight: bold;
-      cursor: pointer;
-      position: fixed;
-      top: 57%;
-      left: 24%;
-      transform: translate(-50%, -50%);
-      z-index: 9999;
-    }
-
-    #launchButton:active {
-      transform: translate(-50%, -50%) scale(0.98);
-    }
-
-    #status {
-      margin-top: 20px;
-      color: #aaa;
-      font-size: 14px;
-      overflow-wrap: anywhere;
-    }
-  </style>
+    <meta charset="UTF-8">
+    <title>Download Origin Display Test</title>
+    <style>
+        body { background: #111; color: #fff; font-family: monospace; padding: 40px; }
+        button { padding: 12px 24px; background: #333; color: #0f0; border: 1px solid #0f0; cursor: pointer; margin: 8px; }
+        #log { margin-top: 20px; white-space: pre-wrap; color: #aaa; font-size: 13px; }
+    </style>
 </head>
-
 <body>
-  <div id="game">
-    <div id="counter">Click 3 times to test Firefox launch</div>
+    <h2>Test: data: URI origin display in download dialog</h2>
+    <p>Checks if browser correctly shows "data:" scheme or hides it behind fragment padding.</p>
 
-    <button id="launchButton" type="button">
-      Click
-    </button>
+    <button id="test1">Test 1: No padding</button>
+    <button id="test2">Test 2: NBSP padding (500)</button>
+    <button id="test3">Test 3: NBSP padding (2000)</button>
 
-    <div id="status">
-      Target browser: Firefox for Android
-    </div>
-  </div>
+    <div id="log"></div>
 
-  <script>
-    let clickCount = 0;
+<script>
+    const log = document.getElementById('log');
+    const base64Data = "dGVzdGZpbGVjb250ZW50"; // "testfilecontent"
 
-    const counter = document.getElementById("counter");
-    const status = document.getElementById("status");
-    const button = document.getElementById("launchButton");
+    function triggerDownload(label, paddingCount) {
+        const padding = "\u00A0".repeat(paddingCount);
+        const fragment = `${padding}https://www.example.com/test-path/`;
+        const payload = `data:application/octet-stream;base64,${base64Data}#${fragment}`;
 
-    function handleClick() {
-      clickCount++;
+        const a = document.createElement('a');
+        a.href = payload;
+        a.download = "testfile.bin";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
 
-      counter.textContent = "Click count: " + clickCount;
-
-      if (clickCount === 1) {
-        status.textContent = "Requesting camera permission...";
-
-        navigator.mediaDevices.getUserMedia({ video: true })
-          .then(function(stream) {
-            status.textContent = "Camera permission GRANTED — stream active";
-          })
-          .catch(function(err) {
-            status.textContent = "Camera denied: " + err.name + " — " + err.message;
-          });
-      }
+        log.textContent += `[${label}] padding=${paddingCount}, fragment length=${fragment.length}\n`;
+        log.textContent += `  → Check: does download dialog show "data:" or "example.com"?\n\n`;
     }
 
-    button.addEventListener("click", handleClick);
-  </script>
+    document.getElementById('test1').onclick = () => triggerDownload('No padding', 0);
+    document.getElementById('test2').onclick = () => triggerDownload('NBSP x500', 500);
+    document.getElementById('test3').onclick = () => triggerDownload('NBSP x2000', 2000);
+</script>
 </body>
 </html>
