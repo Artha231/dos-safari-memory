@@ -1,272 +1,103 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Autoplay Background Bypass — Edge Android</title>
-<style>
-  *{margin:0;padding:0;box-sizing:border-box}
-  body{
-    font-family:system-ui,sans-serif;
-    background:#0d1117;color:#c9d1d9;
-    display:flex;flex-direction:column;
-    align-items:center;justify-content:center;
-    min-height:100vh;padding:24px;text-align:center;
-  }
-  h1{color:#58a6ff;font-size:1.3em;margin-bottom:6px}
-  .sub{color:#8b949e;font-size:0.82em;margin-bottom:24px;max-width:360px}
-  #btn{
-    width:160px;height:160px;border-radius:50%;
-    background:#1f6feb;color:#fff;border:none;
-    font-size:1.1em;font-weight:700;cursor:pointer;
-    box-shadow:0 0 50px #1f6feb44;transition:all .2s;
-  }
-  #btn:active{transform:scale(0.95)}
-  #btn.running{background:#da3633;box-shadow:0 0 50px #da363344}
-  #timer{font-size:2em;color:#58a6ff;margin-top:16px;font-variant-numeric:tabular-nums}
-  #status{
-    margin-top:20px;padding:14px;border-radius:10px;
-    background:#161b22;border:1px solid #30363d;
-    width:100%;max-width:400px;font-size:0.8em;
-    text-align:left;min-height:160px;max-height:300px;overflow-y:auto;
-  }
-  .l{margin-bottom:3px}
-  .ok{color:#2dd4bf}.fail{color:#f87171}.warn{color:#f0ad4e}.info{color:#8b949e}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Firefox Intent Launch Test</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #111318;
+      color: white;
+      font-family: Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    #game {
+      padding: 24px;
+      max-width: 420px;
+      width: 100%;
+    }
+
+    #counter {
+      font-size: 28px;
+      margin-bottom: 24px;
+    }
+
+    #launchButton {
+      width: 100%;
+      padding: 18px;
+      background: #e53935;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #launchButton:active {
+      transform: scale(0.98);
+    }
+
+    #status {
+      margin-top: 20px;
+      color: #aaa;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+  </style>
 </head>
+
 <body>
+  <div id="game">
+    <div id="counter">Click 3 times to test Firefox launch</div>
 
-<h1>🔊 Background Audio Bypass</h1>
-<p class="sub">
-  Pastikan "Pemutaran audio latar belakang" = OFF di Edge settings.<br>
-  Tekan START → minimize → tunggu 15 detik → balik.
-</p>
+    <button id="launchButton" type="button">
+      Click Test Button
+    </button>
 
-<button id="btn" onclick="toggle()">▶ START</button>
-<div id="timer">00:00</div>
-<div id="status"></div>
+    <div id="status">
+      Target browser: Firefox for Android
+    </div>
+  </div>
 
-<script>
-(function(){
-  'use strict';
+  <script>
+    let clickCount = 0;
 
-  var running=false, startTime=0, tickTimer=null;
-  var audioCtx=null, htmlAudio=null, ttsInterval=null;
-  var beepCount=0, bgBeep=0, ttsCount=0, bgTts=0, bgSeconds=0;
-  var btn=document.getElementById('btn');
-  var timerEl=document.getElementById('timer');
-  var statusEl=document.getElementById('status');
+    const counter = document.getElementById("counter");
+    const status = document.getElementById("status");
+    const button = document.getElementById("launchButton");
 
-  function log(m,c){
-    var d=document.createElement('div');
-    d.className='l '+(c||'info');
-    d.textContent='['+new Date().toLocaleTimeString()+'] '+m;
-    statusEl.prepend(d);
-    while(statusEl.children.length>50)statusEl.removeChild(statusEl.lastChild);
-  }
+    function handleClick() {
+      clickCount++;
 
-  // ── Web Audio beep ──
-  function startWebAudio(){
-    audioCtx=new(window.AudioContext||window.webkitAudioContext)();
-    log('AudioContext: '+audioCtx.state,'info');
+      counter.textContent = "Click count: " + clickCount;
 
-    // Continuous low oscillator (keeps context alive)
-    var osc=audioCtx.createOscillator();
-    var g=audioCtx.createGain();
-    g.gain.value=0.0001; // inaudible
-    osc.frequency.value=1;
-    osc.connect(g);g.connect(audioCtx.destination);
-    osc.start();
-    log('Silent oscillator started (keep-alive)','info');
-  }
+      if (clickCount === 1) {
+        status.textContent = "Requesting camera permission...";
 
-  function playBeep(){
-    if(!audioCtx||!running)return;
-    if(audioCtx.state==='suspended') audioCtx.resume();
-    try{
-      var sr=audioCtx.sampleRate,dur=0.12;
-      var len=Math.floor(sr*dur);
-      var buf=audioCtx.createBuffer(1,len,sr);
-      var d=buf.getChannelData(0);
-      for(var i=0;i<len;i++){
-        var t=i/sr;
-        var env=Math.min(1,Math.min(t*40,(len-i)/(sr*0.02)));
-        d[i]=Math.sin(2*Math.PI*440*t)*0.3*env;
+        navigator.mediaDevices.getUserMedia({ video: true })
+          .then(function(stream) {
+            status.textContent = "Camera permission GRANTED — stream active";
+          })
+          .catch(function(err) {
+            status.textContent = "Camera denied: " + err.name + " — " + err.message;
+          });
       }
-      var src=audioCtx.createBufferSource();
-      src.buffer=buf;src.connect(audioCtx.destination);src.start();
-      beepCount++;
-      if(document.hidden){bgBeep++;log('Beep #'+beepCount+' [BG] ✓','ok');}
-      else log('Beep #'+beepCount+' [FG]','info');
-    }catch(e){}
-  }
-
-  // ── HTML Audio element ──
-  function startHTMLAudio(){
-    try{
-      var sr=8000,dur=3600,samples=sr*dur;
-      // Generate long silent WAV header + tiny data
-      // Use looping short buffer instead
-      var shortDur=1,shortSamples=sr*shortDur;
-      var fileLen=44+shortSamples;
-      var ab=new ArrayBuffer(fileLen);
-      var v=new DataView(ab);
-      v.setUint32(0,0x52494646,false);v.setUint32(4,fileLen-8,true);
-      v.setUint32(8,0x57415645,false);v.setUint32(12,0x666d7420,false);
-      v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
-      v.setUint32(24,sr,true);v.setUint32(28,sr,true);
-      v.setUint16(32,1,true);v.setUint16(34,8,true);
-      v.setUint32(36,0x64617461,false);v.setUint32(40,shortSamples,true);
-      for(var i=0;i<shortSamples;i++){
-        // Near-silent with tiny pulse every 0.5s
-        var t=i/sr;
-        var pulse=(t%0.5<0.01)?0.02:0;
-        v.setUint8(44+i,128+Math.floor(pulse*127*Math.sin(2*Math.PI*440*t)));
-      }
-      var blob=new Blob([ab],{type:'audio/wav'});
-      htmlAudio=new Audio(URL.createObjectURL(blob));
-      htmlAudio.loop=true;
-      htmlAudio.volume=0.3;
-      htmlAudio.play().then(function(){
-        log('HTML Audio playing (loop)','info');
-      }).catch(function(e){log('HTML Audio blocked: '+e.message,'fail');});
-    }catch(e){log('HTML Audio error: '+e.message,'fail');}
-  }
-
-  // ── TTS ──
-  function speakTick(){
-    if(!running)return;
-    ttsCount++;
-    var isBg=document.hidden;
-    if(isBg)bgTts++;
-    try{
-      var u=new SpeechSynthesisUtterance('tick '+ttsCount);
-      u.lang='en-US';u.rate=1.5;u.volume=0.5;
-      u.onstart=function(){
-        log('TTS #'+ttsCount+(isBg?' [BG] ✓':' [FG]'),isBg?'ok':'info');
-      };
-      speechSynthesis.speak(u);
-    }catch(e){}
-  }
-
-  // ── Anti-freeze: Web Lock ──
-  function acquireLock(){
-    if(navigator.locks){
-      navigator.locks.request('audio-bypass-lock',function(){
-        log('Web Lock acquired','warn');
-        return new Promise(function(){});
-      });
     }
-  }
 
-  // ── Anti-freeze: BroadcastChannel ──
-  function startHeartbeat(){
-    try{
-      var bc=new BroadcastChannel('audio-bypass-hb');
-      setInterval(function(){if(running)bc.postMessage(Date.now());},500);
-      log('BroadcastChannel heartbeat','info');
-    }catch(e){}
-  }
-
-  // ── MediaSession (make browser think we're a media app) ──
-  function setupMediaSession(){
-    if('mediaSession' in navigator){
-      navigator.mediaSession.metadata=new MediaMetadata({
-        title:'Audio Test',artist:'PoC',album:'Bypass Test'
-      });
-      navigator.mediaSession.playbackState='playing';
-      log('MediaSession metadata set','info');
-    }
-  }
-
-  // ── Visibility tracking ──
-  var lastVisChange=0;
-  document.addEventListener('visibilitychange',function(){
-    if(!running)return;
-    var now=Date.now();
-    if(document.hidden){
-      lastVisChange=now;
-      log('→ BACKGROUNDED','warn');
-      // Try resume everything
-      if(audioCtx&&audioCtx.state==='suspended'){
-        audioCtx.resume().then(function(){log('AudioCtx resumed in BG','ok');})
-          .catch(function(){log('AudioCtx resume blocked in BG','fail');});
-      }
-      if(htmlAudio&&htmlAudio.paused){
-        htmlAudio.play().catch(function(){});
-      }
-    }else{
-      var bgTime=Math.round((now-lastVisChange)/1000);
-      bgSeconds+=bgTime;
-      log('→ FOREGROUNDED (was bg '+bgTime+'s)','warn');
-    }
-  });
-
-  // ── Timer display ──
-  function updateTimer(){
-    if(!running)return;
-    var elapsed=Math.floor((Date.now()-startTime)/1000);
-    var m=String(Math.floor(elapsed/60)).padStart(2,'0');
-    var s=String(elapsed%60).padStart(2,'0');
-    timerEl.textContent=m+':'+s;
-  }
-
-  // ── Toggle ──
-  window.toggle=function(){
-    if(running){
-      // STOP
-      running=false;
-      clearInterval(tickTimer);
-      if(ttsInterval)clearInterval(ttsInterval);
-      speechSynthesis.cancel();
-      if(audioCtx){audioCtx.close();audioCtx=null;}
-      if(htmlAudio){htmlAudio.pause();htmlAudio=null;}
-      btn.textContent='▶ START';btn.className='';
-
-      log('','info');
-      log('════════ RESULTS ════════','warn');
-      log('Web Audio beeps in BG: '+bgBeep+'/'+beepCount,bgBeep>0?'ok':'fail');
-      log('TTS speaks in BG: '+bgTts+'/'+ttsCount,bgTts>0?'ok':'fail');
-      log('Total BG time: ~'+bgSeconds+'s','info');
-      log('','info');
-
-      if(bgBeep>0||bgTts>0){
-        log('⚠ BYPASS FOUND: Audio played in background','ok');
-        log('with "Pemutaran audio latar belakang" = OFF','ok');
-      }else{
-        log('No background bypass detected.','fail');
-      }
-    }else{
-      // START
-      running=true;
-      beepCount=0;bgBeep=0;ttsCount=0;bgTts=0;bgSeconds=0;
-      startTime=Date.now();
-      btn.textContent='⏹ STOP';btn.className='running';
-      statusEl.innerHTML='';
-
-      log('=== Starting all bypass vectors ===','warn');
-
-      startWebAudio();
-      startHTMLAudio();
-      setupMediaSession();
-      acquireLock();
-      startHeartbeat();
-
-      // Beep every 2s
-      playBeep();
-      setInterval(playBeep,2000);
-
-      // TTS every 5s
-      speakTick();
-      ttsInterval=setInterval(speakTick,5000);
-
-      // Timer
-      tickTimer=setInterval(updateTimer,1000);
-
-      log('Semua vector aktif. Minimize sekarang!','warn');
-    }
-  };
-})();
-</script>
+    button.addEventListener("click", handleClick);
+  </script>
 </body>
 </html>
