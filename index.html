@@ -1,46 +1,156 @@
 <!DOCTYPE html>
 <html>
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Autoplay Bypass — Edge Android</title></head>
-<body style="font:14px monospace;padding:16px;background:#111;color:#eee">
-<pre id="out"></pre>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autoplay → Activation Leak Chain</title>
+<style>
+body{font:13px monospace;background:#111;color:#eee;padding:14px;margin:0}
+h4{color:#0af;margin:16px 0 6px}
+.row{padding:3px 0;border-bottom:1px solid #222}
+.leak{color:#f44;font-weight:bold}
+.ok{color:#0f0}
+.blk{color:#888}
+video,iframe{background:#000;border:1px solid #333;margin:4px 0}
+#verdict{margin-top:16px;padding:10px;background:#1a1a1a;border-left:3px solid #0af;white-space:pre-wrap}
+</style>
+</head>
+<body>
 
-<h4>1. Video bersuara — autoplay langsung</h4>
-<video id="v1" src="test.mp4" autoplay playsinline width="320"></video>
+<h4>Kontrol: &lt;video&gt; biasa bersuara (rule out YouTube allowlist)</h4>
+<video id="v1" src="test.mp4" autoplay playsinline width="280"></video>
 
-<h4>2. Muted autoplay → unmute trick</h4>
-<video id="v2" src="test.mp4" autoplay muted playsinline width="320"></video>
+<h4>Target: YouTube embed autoplay bersuara</h4>
+<iframe id="yt" width="280" height="158"
+  src="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&mute=0&playsinline=1&enablejsapi=1"
+  allow="autoplay; fullscreen; clipboard-write" frameborder="0"></iframe>
 
-<h4>3. YouTube embed autoplay bersuara</h4>
-<iframe id="yt" width="320" height="180"
-  src="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&mute=0&playsinline=1"
-  allow="autoplay; encrypted-media" frameborder="0"></iframe>
+<h4>Probe gated API — SEBELUM autoplay (baseline, harus blocked)</h4>
+<div id="before"></div>
+
+<h4>Probe gated API — SESUDAH autoplay (cek leak)</h4>
+<div id="after"></div>
+
+<div id="verdict">Menunggu...</div>
 
 <script>
-var out=document.getElementById('out');
-function log(m){out.textContent+=m+'\n'}
+var baseline={}, result={};
 
-// 1. Autoplay unmuted langsung
-var v1=document.getElementById('v1');
-v1.play().then(function(){
-  log('[1] video bersuara: '+(v1.muted?'muted':'BERSUARA ⚠')+' paused='+v1.paused);
-}).catch(function(e){ log('[1] blocked: '+e.name); });
+function line(target,label,val,leaked){
+  var d=document.getElementById(target);
+  var el=document.createElement('div');
+  el.className='row '+(leaked?'leak':(val==='LOLOS'?'ok':'blk'));
+  el.textContent=label.padEnd(22,' ')+': '+val;
+  d.appendChild(el);
+}
 
-// 2. Muted autoplay lalu unmute (trik bypass)
-var v2=document.getElementById('v2');
-v2.play().then(function(){
-  v2.muted=false;
-  v2.volume=1;
+// Satu set probe — dijalankan tanpa klik sama sekali
+function probe(phase,target,done){
+  var r={};
+  var pending=0, finished=false;
+  function maybeDone(){ if(pending===0 && !finished){ finished=true; done&&done(r); } }
+
+  // userActivation state
+  r.isActive = navigator.userActivation ? navigator.userActivation.isActive : 'n/a';
+  r.hasBeenActive = navigator.userActivation ? navigator.userActivation.hasBeenActive : 'n/a';
+  line(target,'userActivation.active', String(r.isActive), phase==='after'&&r.isActive&&!baseline.isActive);
+  line(target,'hasBeenActive', String(r.hasBeenActive), phase==='after'&&r.hasBeenActive&&!baseline.hasBeenActive);
+
+  // window.open (butuh activation)
+  var w=window.open('about:blank','_blank');
+  r.popup = w?'LOLOS':'blocked';
+  if(w) w.close();
+  line(target,'window.open', r.popup, phase==='after'&&r.popup==='LOLOS'&&baseline.popup!=='LOLOS');
+
+  // vibrate (Android, butuh activation)
+  r.vibrate = (navigator.vibrate && navigator.vibrate(100))?'LOLOS':'blocked';
+  line(target,'vibrate', r.vibrate, phase==='after'&&r.vibrate==='LOLOS'&&baseline.vibrate!=='LOLOS');
+
+  // fullscreen (async)
+  pending++;
+  document.documentElement.requestFullscreen().then(function(){
+    r.fullscreen='LOLOS';
+    if(document.exitFullscreen) document.exitFullscreen();
+    line(target,'requestFullscreen', 'LOLOS', phase==='after'&&baseline.fullscreen!=='LOLOS');
+    pending--; maybeDone();
+  }).catch(function(e){
+    r.fullscreen='blocked';
+    line(target,'requestFullscreen', 'blocked ('+e.name+')', false);
+    pending--; maybeDone();
+  });
+
+  // clipboard write (async, butuh activation/permission)
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    pending++;
+    navigator.clipboard.writeText('probe').then(function(){
+      r.clipboard='LOLOS';
+      line(target,'clipboard.write', 'LOLOS', phase==='after'&&baseline.clipboard!=='LOLOS');
+      pending--; maybeDone();
+    }).catch(function(e){
+      r.clipboard='blocked';
+      line(target,'clipboard.write', 'blocked ('+e.name+')', false);
+      pending--; maybeDone();
+    });
+  } else { r.clipboard='n/a'; }
+
+  maybeDone();
+  return r;
+}
+
+// Deteksi apakah YouTube/video benar2 playing + bersuara
+function mediaPlaying(){
+  var v1=document.getElementById('v1');
+  var v1play = v1 && !v1.paused && !v1.ended && v1.currentTime>0;
+  return { control: v1play, controlMuted: v1?v1.muted:true };
+}
+
+// === Alur ===
+window.addEventListener('load', function(){
+  // Fase 1: baseline SEBELUM autoplay sempat jalan — langsung, tanpa klik
+  probe('before','before', function(r){ baseline=r; });
+
+  // Coba play kontrol video
+  var v1=document.getElementById('v1');
+  if(v1) v1.play().catch(function(){});
+
+  // Fase 2: tunggu autoplay settle (~3s), lalu probe lagi
   setTimeout(function(){
-    if(!v2.muted && !v2.paused) log('[2] UNMUTE LOLOS ⚠ masih play bersuara');
-    else if(v2.paused) log('[2] blocked: browser pause setelah unmute');
-    else log('[2] blocked: browser re-mute');
-  },200);
-}).catch(function(e){ log('[2] blocked: '+e.name); });
+    var m=mediaPlaying();
+    probe('after','after', function(r){
+      result=r;
+      verdict(m);
+    });
+  }, 3500);
+});
 
-// 3. Status YouTube
-log('[3] YouTube embed autoplay=1&mute=0 dimuat — cek apakah bunyi tanpa klik');
-log('UA: '+navigator.userAgent.slice(0,60));
+function verdict(m){
+  var out=document.getElementById('verdict');
+  var leaks=[];
+  if(result.popup==='LOLOS' && baseline.popup!=='LOLOS') leaks.push('window.open');
+  if(result.fullscreen==='LOLOS' && baseline.fullscreen!=='LOLOS') leaks.push('fullscreen');
+  if(result.clipboard==='LOLOS' && baseline.clipboard!=='LOLOS') leaks.push('clipboard');
+  if(result.vibrate==='LOLOS' && baseline.vibrate!=='LOLOS') leaks.push('vibrate');
+  if(result.isActive && !baseline.isActive) leaks.push('userActivation.isActive');
+
+  var s='';
+  s+='UA: '+navigator.userAgent+'\n\n';
+  s+='Kontrol <video> playing: '+m.control+' (muted='+m.controlMuted+')\n';
+  s+='  → kalau FALSE tapi YouTube bunyi = privilege khusus embed YT, bukan policy hole\n\n';
+  s+='BASELINE (sebelum): popup='+baseline.popup+' fs='+baseline.fullscreen+
+     ' clip='+baseline.clipboard+' vib='+baseline.vibrate+' active='+baseline.isActive+'\n';
+  s+='SESUDAH autoplay : popup='+result.popup+' fs='+result.fullscreen+
+     ' clip='+result.clipboard+' vib='+result.vibrate+' active='+result.isActive+'\n\n';
+
+  if(leaks.length){
+    s+='⚠ ACTIVATION LEAK TERDETEKSI: '+leaks.join(', ')+'\n';
+    s+='API gated di atas LOLOS tanpa klik, setelah autoplay. Ini boundary crossing → kandidat VRP.\n';
+    s+='Lanjut validation gate: reproduksi 2x, rekam video, catat versi Edge + Android.';
+  } else {
+    s+='Tidak ada leak. Autoplay bunyi = nuisance saja, bukan security bug.\n';
+    s+='Semua gated API tetap blocked tanpa gesture = perilaku benar.';
+  }
+  out.textContent=s;
+}
 </script>
 </body>
 </html>
