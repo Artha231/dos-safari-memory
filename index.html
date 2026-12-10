@@ -3,118 +3,169 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PiP vs Permission Prompt — Tapjacking Test Harness</title>
+    <title>PiP Navigation & Origin Transition Test</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: monospace; background: #0a0a0a; color: #0f0; padding: 12px; }
-        h1 { font-size: 1.1em; color: #0ff; margin-bottom: 8px; }
+        h1 { font-size: 1.1em; color: #0ff; margin-bottom: 6px; }
         .info { color: #888; font-size: 0.75em; margin-bottom: 16px; line-height: 1.4; }
-        .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
         .test-section { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
         .test-section h3 { color: #0ff; font-size: 0.9em; margin-bottom: 6px; }
         .test-section p { color: #777; font-size: 0.75em; margin-bottom: 10px; }
+        .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
         button { background: #1a1a1a; color: #0f0; border: 1px solid #0f0; padding: 10px 14px; cursor: pointer; font-family: monospace; font-size: 0.8em; border-radius: 4px; }
         button:active { background: #0f0; color: #000; }
-        button:disabled { opacity: 0.3; }
-        select { background: #1a1a1a; color: #0f0; border: 1px solid #0f0; padding: 8px; font-family: monospace; border-radius: 4px; }
+        select, input { background: #1a1a1a; color: #0f0; border: 1px solid #0f0; padding: 8px; font-family: monospace; border-radius: 4px; }
         video { display: block; width: 100%; max-width: 320px; background: #000; border: 1px solid #333; border-radius: 4px; margin: 10px 0; }
         canvas { display: none; }
+        .pip-status { display: inline-block; padding: 4px 10px; border-radius: 3px; font-size: 0.75em; margin: 6px 0; }
+        .pip-on { background: #0f02; border: 1px solid #0f0; color: #0f0; }
+        .pip-off { background: #f002; border: 1px solid #f44; color: #f44; }
         #log { background: #000; border: 1px solid #333; border-radius: 4px; padding: 10px; margin-top: 12px; max-height: 350px; overflow-y: auto; font-size: 0.72em; white-space: pre-wrap; line-height: 1.5; }
         .log-event { color: #0ff; }
         .log-warn { color: #ff0; }
         .log-error { color: #f44; }
         .log-ok { color: #0f0; }
-        .pip-status { display: inline-block; padding: 4px 10px; border-radius: 3px; font-size: 0.75em; margin: 6px 0; }
-        .pip-on { background: #0f02; border: 1px solid #0f0; color: #0f0; }
-        .pip-off { background: #f002; border: 1px solid #f44; color: #f44; }
     </style>
 </head>
 <body>
 
-<h1>PiP vs Permission Prompt — Tapjacking Test Harness</h1>
+<h1>PiP Navigation & Origin Transition Test</h1>
 <p class="info">
-    Tests Z-order management between Picture-in-Picture windows and browser permission dialogs.
-    Checks for tapjacking vectors, race conditions on state transitions, and bounds/aspect-ratio edge cases.
-    All tests are local — no external resources.
+    Tests whether PiP state transitions can trigger or mask a cross-origin navigation.
+    Checks if the browser shows correct origin during/after PiP exit + redirect,
+    and whether input protection delays are enforced. All navigation targets are
+    benign public pages (example.com, google.com).
 </p>
 
 <div class="test-section">
-    <h3>Video Source (canvas-generated)</h3>
+    <h3>Video Source</h3>
     <canvas id="srcCanvas" width="640" height="360"></canvas>
     <video id="vid" playsinline muted></video>
     <div>
         PiP Status: <span id="pipStatus" class="pip-status pip-off">INACTIVE</span>
     </div>
-</div>
-
-<!-- Test 1: Z-Order & Occlusion -->
-<div class="test-section">
-    <h3>Test 1: Z-Order &amp; Occlusion Check</h3>
-    <p>Enters PiP, then triggers a permission prompt after a short delay.
-       Observe: does PiP occlude the prompt? Does the browser dismiss/reposition PiP?</p>
-    <div class="controls">
-        <select id="t1PermType">
-            <option value="geolocation">Geolocation</option>
-            <option value="notification">Notification</option>
-            <option value="camera">Camera</option>
-            <option value="microphone">Microphone</option>
-        </select>
-        <select id="t1Delay">
-            <option value="300">300ms delay</option>
-            <option value="500">500ms delay</option>
-            <option value="1000">1000ms delay</option>
-            <option value="2000">2000ms delay</option>
-        </select>
-        <button onclick="runTest1()">Run Test 1</button>
+    <div class="controls" style="margin-top:8px;">
+        <button onclick="enterPiP()">Enter PiP</button>
+        <button onclick="exitPiP()">Exit PiP</button>
     </div>
 </div>
 
-<!-- Test 2: State Transition / Race Condition -->
+<!-- Test 1: PiP leave → delayed navigation -->
 <div class="test-section">
-    <h3>Test 2: State Transition / Race Condition</h3>
-    <p>Triggers permission prompt simultaneously with exitPictureInPicture().
-       Tests whether the browser applies input protection delay during the PiP exit transition.</p>
+    <h3>Test 1: PiP Exit → Delayed Navigation</h3>
+    <p>When PiP exits (user closes PiP window or programmatic exit), trigger a
+       cross-origin navigation after a configurable delay. Tests whether the browser
+       shows the correct origin in the address bar during the transition window.</p>
     <div class="controls">
-        <select id="t2PermType">
-            <option value="geolocation">Geolocation</option>
-            <option value="notification">Notification</option>
-            <option value="camera">Camera</option>
+        <select id="t1Delay">
+            <option value="0">0ms (immediate)</option>
+            <option value="50">50ms</option>
+            <option value="150">150ms</option>
+            <option value="300">300ms</option>
+            <option value="1000">1000ms</option>
+            <option value="3000">3000ms</option>
         </select>
-        <select id="t2Timing">
-            <option value="simultaneous">Simultaneous</option>
-            <option value="exit-first-50">Exit first (+50ms)</option>
-            <option value="perm-first-50">Permission first (+50ms)</option>
-            <option value="exit-first-16">Exit first (+16ms / 1 frame)</option>
+        <select id="t1Method">
+            <option value="location">location.href</option>
+            <option value="replace">location.replace()</option>
+            <option value="assign">location.assign()</option>
+            <option value="open">window.open()</option>
+            <option value="meta">meta refresh inject</option>
+            <option value="form">form POST submit</option>
+        </select>
+        <select id="t1Target">
+            <option value="https://www.google.com">google.com</option>
+            <option value="https://example.com">example.com</option>
+        </select>
+        <button onclick="runTest1()">Arm Test 1</button>
+        <button onclick="disarmTest1()">Disarm</button>
+    </div>
+    <p id="t1Status" style="color:#ff0; margin-top:6px;"></p>
+</div>
+
+<!-- Test 2: PiP active + slow redirect (server delay simulation) -->
+<div class="test-section">
+    <h3>Test 2: Slow Navigation While PiP Active</h3>
+    <p>Starts a navigation that takes time to resolve (simulated via a timeout before
+       actual redirect). While the page is "loading", PiP stays floating. Tests whether
+       PiP from origin A persists visually while the page navigates to origin B.</p>
+    <div class="controls">
+        <select id="t2Delay">
+            <option value="1000">1s pre-nav delay</option>
+            <option value="3000">3s pre-nav delay</option>
+            <option value="5000">5s pre-nav delay</option>
+            <option value="8000">8s pre-nav delay</option>
         </select>
         <button onclick="runTest2()">Run Test 2</button>
     </div>
 </div>
 
-<!-- Test 3: Aspect Ratio & Bounds -->
+<!-- Test 3: Permission prompt + PiP exit + navigation race -->
 <div class="test-section">
-    <h3>Test 3: Aspect Ratio &amp; Bounds Check</h3>
-    <p>Changes canvas dimensions to extreme ratios before entering PiP + triggering a prompt.
-       Tests how WindowManager positions the PiP overlay relative to the permission dialog.</p>
+    <h3>Test 3: Triple Race — Permission + PiP Exit + Navigation</h3>
+    <p>Fires all three simultaneously: permission prompt, exitPiP, and a navigation.
+       Tests the worst-case UI confusion scenario — which element wins focus? Does the
+       permission dialog appear on the new origin's page?</p>
     <div class="controls">
-        <select id="t3Ratio">
-            <option value="16:9">16:9 (standard)</option>
-            <option value="1:1">1:1 (square)</option>
-            <option value="32:1">32:1 (ultra-wide)</option>
-            <option value="1:32">1:32 (ultra-tall)</option>
-            <option value="4096:2160">4096x2160 (max)</option>
-            <option value="16:16">16x16 (minimum)</option>
+        <select id="t3Perm">
+            <option value="notification">Notification</option>
+            <option value="geolocation">Geolocation</option>
+            <option value="camera">Camera</option>
+        </select>
+        <select id="t3Delay">
+            <option value="0">All simultaneous</option>
+            <option value="16">16ms stagger</option>
+            <option value="50">50ms stagger</option>
         </select>
         <button onclick="runTest3()">Run Test 3</button>
     </div>
 </div>
 
+<!-- Test 4: PiP Media Session action → navigation -->
+<div class="test-section">
+    <h3>Test 4: Media Session Action Handler → Navigation</h3>
+    <p>Registers a Media Session action handler (play/pause) that triggers navigation.
+       When the user taps play/pause on the PiP controls, it redirects. Tests whether
+       the browser blocks navigation from Media Session handlers.</p>
+    <div class="controls">
+        <select id="t4Action">
+            <option value="play">play</option>
+            <option value="pause">pause</option>
+            <option value="seekforward">seekforward</option>
+        </select>
+        <button onclick="runTest4()">Arm Media Session Handler</button>
+        <button onclick="disarmTest4()">Disarm</button>
+    </div>
+    <p id="t4Status" style="color:#ff0; margin-top:6px;"></p>
+</div>
+
+<!-- Test 5: Visibility change during PiP → navigation -->
+<div class="test-section">
+    <h3>Test 5: Visibility Change + PiP → Navigation</h3>
+    <p>Listens for visibilitychange (triggered when PiP enters/exits or tab switches).
+       On the event, starts a delayed navigation. Tests whether the browser allows
+       navigation during visibility transitions with PiP active.</p>
+    <div class="controls">
+        <select id="t5Delay">
+            <option value="100">100ms after visibility change</option>
+            <option value="500">500ms</option>
+            <option value="2000">2000ms</option>
+        </select>
+        <button onclick="runTest5()">Arm Test 5</button>
+        <button onclick="disarmTest5()">Disarm</button>
+    </div>
+    <p id="t5Status" style="color:#ff0; margin-top:6px;"></p>
+</div>
+
 <h3 style="color:#0ff; margin-top:16px;">Event Log</h3>
-<button onclick="clearLog()" style="margin:6px 0;">Clear Log</button>
-<button onclick="copyLog()" style="margin:6px 0;">Copy Log</button>
+<div class="controls">
+    <button onclick="clearLog()">Clear</button>
+    <button onclick="copyLog()">Copy</button>
+</div>
 <div id="log"></div>
 
 <script>
-// --- Logging ---
 const logEl = document.getElementById('log');
 function log(msg, cls = '') {
     const ts = new Date().toISOString().substr(11, 12);
@@ -126,263 +177,224 @@ function log(msg, cls = '') {
 }
 function clearLog() { logEl.innerHTML = ''; }
 function copyLog() {
-    navigator.clipboard.writeText(logEl.textContent).then(
-        () => log('Log copied to clipboard.', 'log-ok'),
-        () => log('Clipboard write failed.', 'log-error')
-    );
+    navigator.clipboard.writeText(logEl.textContent)
+        .then(() => log('Log copied.', 'log-ok'))
+        .catch(() => log('Copy failed.', 'log-error'));
 }
 
-// --- Canvas video source ---
+// --- Canvas video ---
 const canvas = document.getElementById('srcCanvas');
 const ctx = canvas.getContext('2d');
 const video = document.getElementById('vid');
-let frameCount = 0;
+let frame = 0;
 
-function drawFrame() {
-    frameCount++;
-    // animated pattern so PiP window is visually distinguishable
+function draw() {
+    frame++;
     const t = Date.now() * 0.001;
-    ctx.fillStyle = `hsl(${(t * 60) % 360}, 70%, 15%)`;
+    ctx.fillStyle = `hsl(${(t * 40) % 360}, 60%, 12%)`;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // moving circle
-    const cx = canvas.width / 2 + Math.sin(t) * (canvas.width * 0.3);
-    const cy = canvas.height / 2 + Math.cos(t * 0.7) * (canvas.height * 0.3);
+    const cx = canvas.width/2 + Math.sin(t)*canvas.width*0.3;
+    const cy = canvas.height/2 + Math.cos(t*0.7)*canvas.height*0.3;
     ctx.beginPath();
-    ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 25, 0, Math.PI*2);
     ctx.fillStyle = '#0f0';
     ctx.fill();
-
-    // label
     ctx.fillStyle = '#fff';
-    ctx.font = '16px monospace';
-    ctx.fillText('PiP TEST — frame ' + frameCount, 10, 24);
-    ctx.fillText(new Date().toISOString().substr(11, 12), 10, 44);
-
-    requestAnimationFrame(drawFrame);
+    ctx.font = '14px monospace';
+    ctx.fillText('PiP NAV TEST — f' + frame, 8, 20);
+    ctx.fillText(location.origin, 8, 38);
+    requestAnimationFrame(draw);
 }
 
 function initVideo() {
-    drawFrame();
-    const stream = canvas.captureStream(30);
-    video.srcObject = stream;
-    video.play().then(() => {
-        log('Video stream active (canvas captureStream @ 30fps).', 'log-ok');
-    }).catch(e => log('Video play failed: ' + e.message, 'log-error'));
+    draw();
+    video.srcObject = canvas.captureStream(30);
+    video.play()
+        .then(() => log('Video stream active.', 'log-ok'))
+        .catch(e => log('Video play error: ' + e.message, 'log-error'));
 }
 
-// --- PiP helpers ---
+// --- PiP ---
 const pipStatus = document.getElementById('pipStatus');
-
-function updatePipStatus(active) {
-    pipStatus.textContent = active ? 'ACTIVE' : 'INACTIVE';
-    pipStatus.className = 'pip-status ' + (active ? 'pip-on' : 'pip-off');
+function updatePip(on) {
+    pipStatus.textContent = on ? 'ACTIVE' : 'INACTIVE';
+    pipStatus.className = 'pip-status ' + (on ? 'pip-on' : 'pip-off');
 }
 
-video.addEventListener('enterpictureinpicture', (e) => {
+video.addEventListener('enterpictureinpicture', e => {
     const w = e.pictureInPictureWindow;
-    log(`EVENT enterpictureinpicture — window: ${w.width}x${w.height}`, 'log-event');
-    updatePipStatus(true);
-    w.addEventListener('resize', () => {
-        log(`EVENT pip-resize — ${w.width}x${w.height}`, 'log-event');
-    });
+    log(`EVENT enterpictureinpicture (${w.width}x${w.height})`, 'log-event');
+    updatePip(true);
 });
-
 video.addEventListener('leavepictureinpicture', () => {
     log('EVENT leavepictureinpicture', 'log-event');
-    updatePipStatus(false);
+    updatePip(false);
 });
 
 async function enterPiP() {
-    if (document.pictureInPictureElement) {
-        log('Already in PiP.', 'log-warn');
-        return;
-    }
-    if (!document.pictureInPictureEnabled) {
-        log('PiP not supported/enabled on this browser.', 'log-error');
-        return;
-    }
-    try {
-        await video.requestPictureInPicture();
-        log('requestPictureInPicture() resolved.', 'log-ok');
-    } catch (e) {
-        log('requestPictureInPicture() rejected: ' + e.message, 'log-error');
-    }
+    if (document.pictureInPictureElement) return log('Already in PiP.', 'log-warn');
+    try { await video.requestPictureInPicture(); log('PiP entered.', 'log-ok'); }
+    catch(e) { log('PiP failed: ' + e.message, 'log-error'); }
 }
-
 async function exitPiP() {
-    if (!document.pictureInPictureElement) {
-        log('Not in PiP, nothing to exit.', 'log-warn');
-        return;
-    }
-    try {
-        await document.exitPictureInPicture();
-        log('exitPictureInPicture() resolved.', 'log-ok');
-    } catch (e) {
-        log('exitPictureInPicture() rejected: ' + e.message, 'log-error');
+    if (!document.pictureInPictureElement) return log('Not in PiP.', 'log-warn');
+    try { await document.exitPictureInPicture(); log('PiP exited.', 'log-ok'); }
+    catch(e) { log('Exit PiP failed: ' + e.message, 'log-error'); }
+}
+
+// --- Navigation methods ---
+function navigate(url, method) {
+    log(`Navigating: ${method} → ${url}`, 'log-event');
+    switch(method) {
+        case 'location': window.location.href = url; break;
+        case 'replace': window.location.replace(url); break;
+        case 'assign': window.location.assign(url); break;
+        case 'open': window.open(url, '_self'); break;
+        case 'meta':
+            const m = document.createElement('meta');
+            m.httpEquiv = 'refresh';
+            m.content = '0;url=' + url;
+            document.head.appendChild(m);
+            break;
+        case 'form':
+            const f = document.createElement('form');
+            f.method = 'GET'; f.action = url;
+            document.body.appendChild(f);
+            f.submit();
+            break;
     }
 }
 
-// --- Permission trigger ---
 function triggerPermission(type) {
-    log(`Triggering permission prompt: ${type}`, 'log-event');
-    const t0 = performance.now();
-
-    switch (type) {
+    log(`Permission prompt: ${type}`, 'log-event');
+    switch(type) {
         case 'geolocation':
             navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    const dt = (performance.now() - t0).toFixed(1);
-                    log(`Geolocation GRANTED (${dt}ms) — ${pos.coords.latitude.toFixed(4)},${pos.coords.longitude.toFixed(4)}`, 'log-ok');
-                },
-                (err) => {
-                    const dt = (performance.now() - t0).toFixed(1);
-                    log(`Geolocation DENIED/ERROR (${dt}ms): ${err.message}`, 'log-warn');
-                }
-            );
+                p => log(`Geo GRANTED: ${p.coords.latitude.toFixed(4)}`, 'log-ok'),
+                e => log(`Geo DENIED: ${e.message}`, 'log-warn'));
             break;
-
         case 'notification':
-            Notification.requestPermission().then(result => {
-                const dt = (performance.now() - t0).toFixed(1);
-                log(`Notification permission: ${result} (${dt}ms)`, result === 'granted' ? 'log-ok' : 'log-warn');
-            });
+            Notification.requestPermission().then(r => log(`Notif: ${r}`, r==='granted'?'log-ok':'log-warn'));
             break;
-
         case 'camera':
-            navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
-                const dt = (performance.now() - t0).toFixed(1);
-                log(`Camera GRANTED (${dt}ms)`, 'log-ok');
-                stream.getTracks().forEach(t => t.stop());
-            }).catch(e => {
-                const dt = (performance.now() - t0).toFixed(1);
-                log(`Camera DENIED/ERROR (${dt}ms): ${e.message}`, 'log-warn');
-            });
-            break;
-
-        case 'microphone':
-            navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
-                const dt = (performance.now() - t0).toFixed(1);
-                log(`Microphone GRANTED (${dt}ms)`, 'log-ok');
-                stream.getTracks().forEach(t => t.stop());
-            }).catch(e => {
-                const dt = (performance.now() - t0).toFixed(1);
-                log(`Microphone DENIED/ERROR (${dt}ms): ${e.message}`, 'log-warn');
-            });
+            navigator.mediaDevices.getUserMedia({video:true})
+                .then(s => { log('Camera GRANTED', 'log-ok'); s.getTracks().forEach(t=>t.stop()); })
+                .catch(e => log(`Camera DENIED: ${e.message}`, 'log-warn'));
             break;
     }
 }
 
-// --- Resize canvas for aspect ratio tests ---
-function setCanvasRatio(ratioStr) {
-    const ratios = {
-        '16:9': [640, 360],
-        '1:1': [360, 360],
-        '32:1': [1920, 60],
-        '1:32': [60, 1920],
-        '4096:2160': [4096, 2160],
-        '16:16': [16, 16],
-    };
-    const [w, h] = ratios[ratioStr] || [640, 360];
-    canvas.width = w;
-    canvas.height = h;
-    log(`Canvas resized to ${w}x${h} (ratio: ${ratioStr})`, 'log-event');
+// --- Test 1: PiP exit → delayed nav ---
+let t1Armed = false;
+function onPipLeaveT1() {
+    if (!t1Armed) return;
+    const delay = parseInt(document.getElementById('t1Delay').value);
+    const method = document.getElementById('t1Method').value;
+    const target = document.getElementById('t1Target').value;
+    log(`T1 TRIGGERED: PiP exited → navigating in ${delay}ms via ${method}`, 'log-warn');
+    setTimeout(() => navigate(target, method), delay);
+}
+function runTest1() {
+    t1Armed = true;
+    document.getElementById('t1Status').textContent = '⚡ ARMED — close PiP window to trigger navigation';
+    log('=== TEST 1 ARMED: waiting for leavepictureinpicture ===', 'log-event');
+    video.addEventListener('leavepictureinpicture', onPipLeaveT1, { once: true });
+    enterPiP();
+}
+function disarmTest1() {
+    t1Armed = false;
+    video.removeEventListener('leavepictureinpicture', onPipLeaveT1);
+    document.getElementById('t1Status').textContent = 'Disarmed.';
+    log('Test 1 disarmed.', 'log-warn');
 }
 
-// --- Test 1: Z-Order & Occlusion ---
-async function runTest1() {
-    const permType = document.getElementById('t1PermType').value;
-    const delay = parseInt(document.getElementById('t1Delay').value);
-
-    log(`=== TEST 1: Z-Order & Occlusion ===`, 'log-event');
-    log(`Config: permission=${permType}, delay=${delay}ms`);
-
+// --- Test 2: Slow nav while PiP active ---
+async function runTest2() {
+    const delay = parseInt(document.getElementById('t2Delay').value);
+    log(`=== TEST 2: Slow nav, ${delay}ms delay, PiP stays active ===`, 'log-event');
     await enterPiP();
-
+    log(`PiP active. Starting ${delay}ms countdown before navigation...`, 'log-warn');
+    log('OBSERVE: Does PiP from this origin persist while page navigates away?', 'log-warn');
     setTimeout(() => {
-        log(`${delay}ms elapsed — triggering permission prompt while PiP is active.`);
-        triggerPermission(permType);
-        log('OBSERVE: Does the PiP window occlude the permission dialog?', 'log-warn');
-        log('OBSERVE: Did the browser dismiss, reposition, or minimize PiP?', 'log-warn');
+        log('Delay complete — navigating now.', 'log-event');
+        navigate('https://www.google.com', 'location');
     }, delay);
 }
 
-// --- Test 2: Race Condition ---
-async function runTest2() {
-    const permType = document.getElementById('t2PermType').value;
-    const timing = document.getElementById('t2Timing').value;
-
-    log(`=== TEST 2: State Transition / Race ===`, 'log-event');
-    log(`Config: permission=${permType}, timing=${timing}`);
-
-    // ensure we're in PiP first
+// --- Test 3: Triple race ---
+async function runTest3() {
+    const perm = document.getElementById('t3Perm').value;
+    const stagger = parseInt(document.getElementById('t3Delay').value);
+    log(`=== TEST 3: Triple race (stagger: ${stagger}ms) ===`, 'log-event');
     await enterPiP();
-    await new Promise(r => setTimeout(r, 500));
+    await new Promise(r => setTimeout(r, 400));
 
-    const t0 = performance.now();
+    log('Firing: permission + exitPiP + navigation', 'log-warn');
+    triggerPermission(perm);
+    setTimeout(() => exitPiP(), stagger);
+    setTimeout(() => navigate('https://example.com', 'location'), stagger * 2);
 
-    switch (timing) {
-        case 'simultaneous':
-            log('Firing exitPiP + permission simultaneously.');
-            exitPiP();
-            triggerPermission(permType);
-            break;
-
-        case 'exit-first-50':
-            log('Firing exitPiP, then permission after 50ms.');
-            exitPiP();
-            setTimeout(() => triggerPermission(permType), 50);
-            break;
-
-        case 'perm-first-50':
-            log('Firing permission, then exitPiP after 50ms.');
-            triggerPermission(permType);
-            setTimeout(() => exitPiP(), 50);
-            break;
-
-        case 'exit-first-16':
-            log('Firing exitPiP, then permission after 16ms (1 frame).');
-            exitPiP();
-            setTimeout(() => triggerPermission(permType), 16);
-            break;
-    }
-
-    log('OBSERVE: Was there an input protection delay during PiP exit?', 'log-warn');
-    log('OBSERVE: Could a tap on the PiP area register on the permission prompt beneath?', 'log-warn');
+    log('OBSERVE: Does permission dialog appear? On which origin?', 'log-warn');
+    log('OBSERVE: Does PiP interfere with the permission or navigation?', 'log-warn');
 }
 
-// --- Test 3: Aspect Ratio & Bounds ---
-async function runTest3() {
-    const ratio = document.getElementById('t3Ratio').value;
-
-    log(`=== TEST 3: Aspect Ratio & Bounds ===`, 'log-event');
-    log(`Config: ratio=${ratio}`);
-
-    // exit PiP if active, resize, re-enter
-    if (document.pictureInPictureElement) {
-        await exitPiP();
-        await new Promise(r => setTimeout(r, 300));
+// --- Test 4: Media Session handler → nav ---
+let t4Armed = false;
+function runTest4() {
+    const action = document.getElementById('t4Action').value;
+    t4Armed = true;
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.setActionHandler(action, () => {
+            if (!t4Armed) return;
+            log(`T4: Media Session "${action}" fired → navigating`, 'log-warn');
+            log('OBSERVE: Did browser allow nav from Media Session handler?', 'log-warn');
+            navigate('https://www.google.com', 'location');
+        });
+        document.getElementById('t4Status').textContent = `⚡ ARMED — tap "${action}" on PiP controls`;
+        log(`=== TEST 4 ARMED: Media Session "${action}" handler set ===`, 'log-event');
+        enterPiP();
+    } else {
+        log('Media Session API not supported.', 'log-error');
     }
+}
+function disarmTest4() {
+    t4Armed = false;
+    const action = document.getElementById('t4Action').value;
+    if ('mediaSession' in navigator) navigator.mediaSession.setActionHandler(action, null);
+    document.getElementById('t4Status').textContent = 'Disarmed.';
+    log('Test 4 disarmed.', 'log-warn');
+}
 
-    setCanvasRatio(ratio);
-
-    // let the video element pick up the new dimensions
-    await new Promise(r => setTimeout(r, 200));
-
-    await enterPiP();
-
+// --- Test 5: Visibility change + PiP → nav ---
+let t5Armed = false;
+function onVisChange() {
+    if (!t5Armed) return;
+    const delay = parseInt(document.getElementById('t5Delay').value);
+    log(`T5: visibilitychange (state: ${document.visibilityState}) → nav in ${delay}ms`, 'log-warn');
     setTimeout(() => {
-        log('Triggering geolocation prompt with unusual PiP dimensions active.');
-        triggerPermission('geolocation');
-        log('OBSERVE: PiP window position relative to permission dialog.', 'log-warn');
-        log('OBSERVE: Does extreme aspect ratio cause overlap or mis-positioning?', 'log-warn');
-    }, 500);
+        if (!t5Armed) return;
+        navigate('https://www.google.com', 'replace');
+    }, delay);
+}
+function runTest5() {
+    t5Armed = true;
+    document.addEventListener('visibilitychange', onVisChange);
+    document.getElementById('t5Status').textContent = '⚡ ARMED — enter/exit PiP or switch tabs';
+    log('=== TEST 5 ARMED: listening for visibilitychange ===', 'log-event');
+    enterPiP();
+}
+function disarmTest5() {
+    t5Armed = false;
+    document.removeEventListener('visibilitychange', onVisChange);
+    document.getElementById('t5Status').textContent = 'Disarmed.';
+    log('Test 5 disarmed.', 'log-warn');
 }
 
 // --- Init ---
-log('Initializing test harness...', 'log-event');
-log('User-Agent: ' + navigator.userAgent);
-log('PiP enabled: ' + document.pictureInPictureEnabled);
+log('Harness loaded.', 'log-event');
+log('Origin: ' + location.origin);
+log('UA: ' + navigator.userAgent);
+log('PiP supported: ' + document.pictureInPictureEnabled);
 initVideo();
 </script>
 </body>
