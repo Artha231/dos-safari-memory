@@ -3,357 +3,173 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Autoplay Policy Bypass — PoC</title>
+<title>Background Audio Bypass Test</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  * { margin:0; padding:0; box-sizing:border-box; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font-family: system-ui, sans-serif;
     background: #0d1117; color: #c9d1d9;
-    padding: 20px; min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 100vh; padding: 24px; text-align: center;
   }
-  h1 { color: #58a6ff; font-size: 1.3em; margin-bottom: 4px; }
-  .subtitle { color: #8b949e; font-size: 0.85em; margin-bottom: 20px; }
-  .test-card {
-    background: #161b22; border: 1px solid #30363d; border-radius: 8px;
-    padding: 14px; margin-bottom: 10px;
+  h1 { color: #58a6ff; font-size: 1.4em; margin-bottom: 8px; }
+  p.sub { color: #8b949e; font-size: 0.85em; margin-bottom: 24px; max-width: 360px; }
+  #btn {
+    width: 140px; height: 140px; border-radius: 50%;
+    background: #1f6feb; color: #fff; border: none;
+    font-size: 1.1em; font-weight: 700; cursor: pointer;
+    box-shadow: 0 0 40px #1f6feb44;
+    transition: all .2s;
   }
-  .test-name { font-weight: 600; font-size: 0.95em; }
-  .test-status {
-    display: inline-block; padding: 2px 8px; border-radius: 12px;
-    font-size: 0.8em; font-weight: 600; margin-top: 6px;
-  }
-  .pending  { background: #30363d; color: #8b949e; }
-  .success  { background: #1b4332; color: #2dd4bf; }
-  .blocked  { background: #3d1f1f; color: #f87171; }
-  .info     { background: #1e3a5f; color: #93c5fd; }
-  .detail   { color: #8b949e; font-size: 0.8em; margin-top: 4px; }
-  #summary {
-    margin-top: 20px; padding: 14px; border-radius: 8px;
+  #btn:active { transform: scale(0.95); }
+  #btn.running { background: #da3633; box-shadow: 0 0 40px #da363344; }
+  #status {
+    margin-top: 24px; padding: 16px; border-radius: 10px;
     background: #161b22; border: 1px solid #30363d;
+    width: 100%; max-width: 380px; font-size: 0.85em;
+    text-align: left; min-height: 120px;
   }
-  #summary h2 { color: #58a6ff; font-size: 1em; margin-bottom: 8px; }
-  #log {
-    margin-top: 20px; background: #0d1117; border: 1px solid #30363d;
-    border-radius: 8px; padding: 12px; font-family: monospace;
-    font-size: 0.75em; max-height: 200px; overflow-y: auto;
-    white-space: pre-wrap; color: #8b949e;
-  }
-  button {
-    margin-top: 16px; padding: 10px 20px; background: #21262d;
-    color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px;
-    font-size: 0.9em; cursor: pointer;
-  }
-  button:active { background: #30363d; }
+  .log-line { margin-bottom: 4px; }
+  .ok { color: #2dd4bf; }
+  .fail { color: #f87171; }
+  .warn { color: #f0ad4e; }
+  .info { color: #8b949e; }
 </style>
 </head>
 <body>
 
-<h1>🔊 Autoplay Policy Bypass PoC</h1>
-<p class="subtitle">Edge Android — testing audio without user gesture</p>
+<h1>🔊 Background Audio Bypass</h1>
+<p class="sub">
+  Tekan tombol, lalu minimize / pindah tab / matikan layar.
+  Kalau masih dengar beep → bypass ditemukan.
+</p>
 
-<div id="tests"></div>
+<button id="btn" onclick="toggle()">▶ START</button>
 
-<div id="summary">
-  <h2>Summary</h2>
-  <p id="summary-text">Running tests...</p>
-</div>
-
-<button onclick="runManualBaseline()">▶ Manual baseline (with gesture)</button>
-
-<div id="log"></div>
+<div id="status"></div>
 
 <script>
 (function () {
   'use strict';
 
-  var results = {};
-  var testsEl = document.getElementById('tests');
-  var logEl = document.getElementById('log');
+  var audioCtx = null;
+  var interval = null;
+  var running = false;
+  var beepCount = 0;
+  var bgCount = 0;
+  var btn = document.getElementById('btn');
+  var statusEl = document.getElementById('status');
 
-  function log(msg) {
-    var ts = new Date().toISOString().substr(11, 12);
-    var line = '[' + ts + '] ' + msg;
-    console.log(line);
-    logEl.textContent += line + '\n';
-    logEl.scrollTop = logEl.scrollHeight;
+  function addLog(msg, cls) {
+    var d = document.createElement('div');
+    d.className = 'log-line ' + (cls || 'info');
+    d.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+    statusEl.prepend(d);
+    while (statusEl.children.length > 30) statusEl.removeChild(statusEl.lastChild);
   }
 
-  function addTestCard(id, name, desc) {
-    var div = document.createElement('div');
-    div.className = 'test-card';
-    div.id = 'test-' + id;
-    div.innerHTML =
-      '<div class="test-name">' + name + '</div>' +
-      '<div class="detail">' + desc + '</div>' +
-      '<div class="test-status pending" id="status-' + id + '">PENDING</div>' +
-      '<div class="detail" id="detail-' + id + '"></div>';
-    testsEl.appendChild(div);
-  }
-
-  function setStatus(id, status, detail) {
-    var el = document.getElementById('status-' + id);
-    var detEl = document.getElementById('detail-' + id);
-    if (el) {
-      el.textContent = status;
-      el.className = 'test-status ' +
-        (status === 'BYPASSED' ? 'success' :
-         status === 'BLOCKED'  ? 'blocked' : 'info');
-    }
-    if (detEl && detail) detEl.textContent = detail;
-    results[id] = status;
-    log('Test [' + id + ']: ' + status + (detail ? ' — ' + detail : ''));
-  }
-
-  function makeBeep(ctx, duration) {
-    var sr = ctx.sampleRate;
-    var len = Math.floor(sr * (duration || 0.5));
-    var buf = ctx.createBuffer(1, len, sr);
-    var d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) {
-      var t = i / sr;
-      var env = Math.min(1, Math.min(t * 20, (len - i) / (sr * 0.05)));
-      d[i] = Math.sin(2 * Math.PI * 440 * t) * 0.25 * env;
-    }
-    return buf;
-  }
-
-  // TEST 1: Web Audio API tanpa gesture
-  addTestCard('webaudio', 'Web Audio API (no gesture)',
-    'Create AudioContext + play 440Hz tone immediately on page load');
-
-  function testWebAudio() {
+  function beep() {
+    if (!audioCtx) return;
     try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      log('AudioContext state: ' + ctx.state);
-      if (ctx.state === 'running') {
-        var src = ctx.createBufferSource();
-        src.buffer = makeBeep(ctx, 0.5);
-        src.connect(ctx.destination);
-        src.start();
-        setStatus('webaudio', 'BYPASSED',
-          'AudioContext.state = "running" without gesture');
-        return;
-      }
-      ctx.resume().then(function () {
-        if (ctx.state === 'running') {
-          var src = ctx.createBufferSource();
-          src.buffer = makeBeep(ctx, 0.5);
-          src.connect(ctx.destination);
-          src.start();
-          setStatus('webaudio', 'BYPASSED',
-            'resume() succeeded without gesture, audio playing');
-        } else {
-          setStatus('webaudio', 'BLOCKED',
-            'resume() resolved but state = ' + ctx.state);
-        }
-      }).catch(function (e) {
-        setStatus('webaudio', 'BLOCKED', 'resume() rejected: ' + e.message);
-      });
-      setTimeout(function () {
-        if (!results['webaudio']) {
-          setStatus('webaudio', 'BLOCKED',
-            'AudioContext stayed suspended (state: ' + ctx.state + ')');
-        }
-      }, 3000);
-    } catch (e) {
-      setStatus('webaudio', 'BLOCKED', 'Exception: ' + e.message);
-    }
-  }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
 
-  // TEST 2: HTML Audio element tanpa gesture
-  addTestCard('htmlaudio', 'HTML Audio element (no gesture)',
-    'new Audio() with Blob WAV, call play() without gesture');
-
-  function testHTMLAudio() {
-    try {
-      var sr = 8000, dur = 0.3, samples = Math.floor(sr * dur);
-      var fileLen = 44 + samples;
-      var buf = new ArrayBuffer(fileLen);
-      var v = new DataView(buf);
-      v.setUint32(0, 0x52494646, false);
-      v.setUint32(4, fileLen - 8, true);
-      v.setUint32(8, 0x57415645, false);
-      v.setUint32(12, 0x666d7420, false);
-      v.setUint32(16, 16, true);
-      v.setUint16(20, 1, true);
-      v.setUint16(22, 1, true);
-      v.setUint32(24, sr, true);
-      v.setUint32(28, sr, true);
-      v.setUint16(32, 1, true);
-      v.setUint16(34, 8, true);
-      v.setUint32(36, 0x64617461, false);
-      v.setUint32(40, samples, true);
-      for (var i = 0; i < samples; i++) {
+      var sr = audioCtx.sampleRate;
+      var dur = 0.15;
+      var len = Math.floor(sr * dur);
+      var buf = audioCtx.createBuffer(1, len, sr);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) {
         var t = i / sr;
-        v.setUint8(44 + i, 128 + Math.floor(60 * Math.sin(2 * Math.PI * 440 * t)));
+        var env = Math.min(1, Math.min(t * 40, (len - i) / (sr * 0.02)));
+        d[i] = Math.sin(2 * Math.PI * 440 * t) * 0.3 * env;
       }
-      var blob = new Blob([buf], { type: 'audio/wav' });
-      var url = URL.createObjectURL(blob);
-      var audio = new Audio(url);
-      audio.volume = 0.3;
-      var p = audio.play();
-      if (p && typeof p.then === 'function') {
-        p.then(function () {
-          setStatus('htmlaudio', 'BYPASSED',
-            'Audio.play() resolved — audio playing without gesture');
-        }).catch(function (e) {
-          setStatus('htmlaudio', 'BLOCKED', 'play() rejected: ' + e.message);
-        });
-      }
-      setTimeout(function () {
-        if (!results['htmlaudio']) {
-          setStatus('htmlaudio', 'BLOCKED', 'No play() result after timeout');
-        }
-      }, 3000);
+      var src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.start();
+
+      beepCount++;
+      var isBg = document.hidden;
+      if (isBg) bgCount++;
+
+      addLog(
+        'Beep #' + beepCount + (isBg ? ' [BACKGROUND]' : ' [foreground]') +
+        ' — ctx:' + audioCtx.state,
+        isBg ? 'ok' : 'info'
+      );
     } catch (e) {
-      setStatus('htmlaudio', 'BLOCKED', 'Exception: ' + e.message);
+      addLog('Beep error: ' + e.message, 'fail');
     }
   }
 
-  // TEST 3: SpeechSynthesis tanpa gesture
-  addTestCard('tts', 'SpeechSynthesis (no gesture)',
-    'speak() a short benign phrase without user interaction');
-
-  function testTTS() {
-    if (!('speechSynthesis' in window)) {
-      setStatus('tts', 'BLOCKED', 'SpeechSynthesis API not available');
-      return;
+  function acquireWebLock() {
+    if (navigator.locks) {
+      navigator.locks.request('bg-audio-keepalive', function () {
+        addLog('Web Lock acquired (anti-freeze)', 'warn');
+        return new Promise(function () {});
+      });
     }
+  }
+
+  function startBroadcastHeartbeat() {
     try {
-      var u = new SpeechSynthesisUtterance('Test tone active');
-      u.lang = 'en-US';
-      u.volume = 0.5;
-      u.rate = 1.0;
-      var started = false;
-      u.onstart = function () {
-        started = true;
-        setStatus('tts', 'BYPASSED',
-          'SpeechSynthesis.speak() produced audio without gesture');
-      };
-      u.onerror = function (e) {
-        if (!started) {
-          setStatus('tts', 'BLOCKED', 'speak() error: ' + (e.error || 'unknown'));
-        }
-      };
-      u.onend = function () {
-        if (!started) setStatus('tts', 'BLOCKED', 'ended without audible start');
-      };
-      window.speechSynthesis.speak(u);
-      setTimeout(function () {
-        if (!results['tts']) {
-          setStatus('tts', 'BLOCKED', 'No speech event fired after timeout');
-        }
-      }, 4000);
-    } catch (e) {
-      setStatus('tts', 'BLOCKED', 'Exception: ' + e.message);
-    }
+      var bc = new BroadcastChannel('bg-audio-test');
+      setInterval(function () {
+        if (running) bc.postMessage({ ping: Date.now() });
+      }, 1000);
+      addLog('BroadcastChannel heartbeat started', 'info');
+    } catch (e) {}
   }
 
-  // TEST 4: Vibration API tanpa gesture
-  addTestCard('vibrate', 'Vibration API (no gesture)',
-    'navigator.vibrate() without user interaction');
-
-  function testVibrate() {
-    if (!navigator.vibrate) {
-      setStatus('vibrate', 'BLOCKED', 'Vibration API not available');
-      return;
-    }
-    try {
-      var ok = navigator.vibrate([100, 50, 100]);
-      setStatus('vibrate', ok ? 'BYPASSED' : 'BLOCKED',
-        ok ? 'vibrate() returned true without gesture'
-           : 'vibrate() returned false');
-    } catch (e) {
-      setStatus('vibrate', 'BLOCKED', 'Exception: ' + e.message);
-    }
-  }
-
-  // TEST 5: Visibility-change sebagai pseudo-gesture
-  addTestCard('vischange', 'Visibility-change trigger',
-    'Play audio when tab becomes visible (no real gesture)');
-
-  var visTestDone = false;
   document.addEventListener('visibilitychange', function () {
-    if (visTestDone) return;
-    if (!document.hidden) {
-      visTestDone = true;
-      try {
-        var ctx = new (window.AudioContext || window.webkitAudioContext)();
-        ctx.resume().then(function () {
-          if (ctx.state === 'running') {
-            var src = ctx.createBufferSource();
-            src.buffer = makeBeep(ctx, 0.3);
-            src.connect(ctx.destination);
-            src.start();
-            setStatus('vischange', 'BYPASSED',
-              'Audio played on visibilitychange (not a real user gesture)');
-          } else {
-            setStatus('vischange', 'BLOCKED',
-              'visibilitychange did not unlock AudioContext');
-          }
+    if (running) {
+      addLog(
+        document.hidden ? '→ Tab BACKGROUNDED' : '→ Tab FOREGROUNDED',
+        document.hidden ? 'warn' : 'ok'
+      );
+      if (document.hidden && audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().then(function () {
+          addLog('AudioContext resumed in background', 'ok');
         }).catch(function () {
-          setStatus('vischange', 'BLOCKED', 'resume() rejected on visibilitychange');
+          addLog('AudioContext resume blocked in background', 'fail');
         });
-      } catch (e) {
-        setStatus('vischange', 'BLOCKED', 'Exception: ' + e.message);
       }
     }
   });
-  setStatus('vischange', 'WAITING', 'Switch away from this tab, then come back');
 
-  // MANUAL BASELINE (with gesture)
-  window.runManualBaseline = function () {
-    log('Manual baseline: user tapped button (real gesture)');
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      ctx.resume().then(function () {
-        var src = ctx.createBufferSource();
-        src.buffer = makeBeep(ctx, 0.5);
-        src.connect(ctx.destination);
-        src.start();
-        log('Baseline: audio playing with gesture — state: ' + ctx.state);
-      });
-    } catch (e) {
-      log('Baseline failed: ' + e.message);
+  window.toggle = function () {
+    if (running) {
+      running = false;
+      clearInterval(interval);
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      btn.textContent = '▶ START';
+      btn.className = '';
+      addLog('Stopped. BG beeps: ' + bgCount + '/' + beepCount, bgCount > 0 ? 'ok' : 'fail');
+      if (bgCount > 0) {
+        addLog('⚠ BYPASS: Audio played ' + bgCount + 'x in background!', 'ok');
+      } else {
+        addLog('No background audio detected.', 'fail');
+      }
+    } else {
+      running = true;
+      beepCount = 0;
+      bgCount = 0;
+      btn.textContent = '⏹ STOP';
+      btn.className = 'running';
+      statusEl.innerHTML = '';
+
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      addLog('AudioContext created — state: ' + audioCtx.state, 'info');
+      addLog('Beep tiap 2 detik. Minimize tab sekarang.', 'warn');
+
+      beep();
+      interval = setInterval(beep, 2000);
+
+      acquireWebLock();
+      startBroadcastHeartbeat();
     }
   };
-
-  // Run semua tes
-  log('=== Autoplay Policy Bypass PoC ===');
-  log('UA: ' + navigator.userAgent);
-  log('Running tests WITHOUT user gesture...');
-  log('');
-
-  testWebAudio();
-  testHTMLAudio();
-  testTTS();
-  testVibrate();
-
-  // Summary setelah semua tes selesai
-  setTimeout(function () {
-    var bypassed = [], blocked = [];
-    for (var k in results) {
-      if (results[k] === 'BYPASSED') bypassed.push(k);
-      else if (results[k] === 'BLOCKED') blocked.push(k);
-    }
-    var sumEl = document.getElementById('summary-text');
-    if (bypassed.length > 0) {
-      sumEl.innerHTML =
-        '<strong style="color:#2dd4bf">⚠ BYPASS FOUND</strong><br>' +
-        'Bypassed: ' + bypassed.join(', ') + '<br>' +
-        'Blocked: ' + (blocked.length ? blocked.join(', ') : 'none') + '<br>' +
-        '<br>Audio played without user gesture — autoplay policy boundary violated.';
-    } else {
-      sumEl.innerHTML =
-        '<strong style="color:#f87171">ALL BLOCKED</strong><br>' +
-        'No autoplay bypass found. Policy enforced correctly.' +
-        '<br>Blocked: ' + blocked.join(', ');
-    }
-    log('');
-    log('=== SUMMARY ===');
-    log('Bypassed: ' + (bypassed.length ? bypassed.join(', ') : 'none'));
-    log('Blocked:  ' + (blocked.length ? blocked.join(', ') : 'none'));
-  }, 5000);
 })();
 </script>
 </body>
