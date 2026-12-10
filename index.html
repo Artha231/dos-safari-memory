@@ -1,25 +1,26 @@
 <!DOCTYPE html>
 <html>
-<head><meta charset="UTF-8"><title>Activation Laundering</title></head>
+<head><meta charset="UTF-8"><title>iframe Permission Bypass</title></head>
 <body style="font:14px monospace;padding:20px">
-<button id="btn">Klik sekali di sini</button>
+<button id="btn">Klik sekali</button>
 <pre id="out"></pre>
 
 <script>
 var out = document.getElementById('out');
 function log(m){ out.textContent += m + '\n'; }
 
-// Frame tujuan — TIDAK pernah menerima klik langsung
+// iframe TANPA allow="display-capture" → harusnya diblokir permission-policy
 var f = document.createElement('iframe');
 f.srcdoc = `<script>
   window.addEventListener('message', function(e){
     var hop = e.data;
-    // Frame ini coba konsumsi activation yang di-launder dari parent
     var active = navigator.userActivation && navigator.userActivation.isActive;
-    var w = window.open('about:blank','_blank');
-    var popup = !!w;
-    if(w) w.close();
-    parent.postMessage({hop:hop, childActive:active, popup:popup}, '*');
+    navigator.mediaDevices.getDisplayMedia({video:true}).then(function(s){
+      s.getTracks().forEach(function(t){t.stop()});
+      parent.postMessage({hop:hop, active:active, result:'LOLOS'}, '*');
+    }).catch(function(err){
+      parent.postMessage({hop:hop, active:active, result:'blocked: '+err.name}, '*');
+    });
   });
 <\/script>`;
 f.style.display = 'none';
@@ -28,36 +29,19 @@ document.body.appendChild(f);
 window.addEventListener('message', function(e){
   if(e.data && e.data.hop !== undefined){
     log('[child] hop='+e.data.hop+
-        '  isActive='+e.data.childActive+
-        '  popup='+(e.data.popup?'LOLOS ⚠':'blocked'));
+        '  isActive='+e.data.active+
+        '  '+ (e.data.result==='LOLOS' ? 'LOLOS ⚠ screen share jalan tanpa allow' : e.data.result));
   }
 });
 
 document.getElementById('btn').onclick = function(){
   out.textContent = '';
-  log('klik diterima. activation awal: '+navigator.userActivation.isActive);
+  log('klik diterima.');
 
-  // Hop 0: langsung
-  f.contentWindow.postMessage(0, '*');
-
-  // Hop 1: setelah microtask
-  Promise.resolve().then(function(){
-    f.contentWindow.postMessage(1, '*');
-  });
-
-  // Hop 2: setelah rAF
-  requestAnimationFrame(function(){
-    f.contentWindow.postMessage(2, '*');
-  });
-
-  // Hop 3: setelah 100ms
-  setTimeout(function(){ f.contentWindow.postMessage(3, '*'); }, 100);
-
-  // Hop 4: setelah 6 detik (lewat window activation ~5s)
-  setTimeout(function(){
-    log('[parent] isActive setelah 6s: '+navigator.userActivation.isActive);
-    f.contentWindow.postMessage(4, '*');
-  }, 6000);
+  f.contentWindow.postMessage(0, '*');                                   // langsung
+  Promise.resolve().then(function(){ f.contentWindow.postMessage(1,'*'); }); // microtask
+  requestAnimationFrame(function(){ f.contentWindow.postMessage(2,'*'); });  // rAF
+  setTimeout(function(){ f.contentWindow.postMessage(3,'*'); }, 100);        // 100ms
 };
 </script>
 </body>
