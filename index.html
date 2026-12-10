@@ -3,167 +3,150 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>User Activation Race PoC</title>
+    <title>APK Download Protection Test</title>
     <style>
         body { font-family: monospace; background: #0a0a0a; color: #0f0; padding: 16px; text-align: center; }
-        #btn { background: #1a1a1a; color: #0f0; border: 2px solid #0f0; padding: 24px 48px; font-family: monospace; font-size: 1.2em; cursor: pointer; border-radius: 6px; margin: 24px; }
-        #btn:active { background: #0f0; color: #000; }
-        #log { background: #000; border: 1px solid #333; border-radius: 4px; padding: 10px; margin: 16px auto; max-width: 600px; max-height: 500px; overflow-y: auto; font-size: 0.75em; white-space: pre-wrap; text-align: left; }
+        button { background: #1a1a1a; color: #0f0; border: 1px solid #0f0; padding: 10px 16px; font-family: monospace; cursor: pointer; border-radius: 4px; margin: 4px; }
+        button:active { background: #0f0; color: #000; }
+        .s { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; margin: 10px auto; max-width: 600px; text-align: left; }
+        .s h3 { color: #0ff; font-size: 0.85em; margin: 0 0 4px; }
+        .s p { color: #666; font-size: 0.72em; margin: 0 0 8px; }
+        #log { background: #000; border: 1px solid #333; border-radius: 4px; padding: 10px; margin: 16px auto; max-width: 600px; max-height: 350px; overflow-y: auto; font-size: 0.72em; white-space: pre-wrap; text-align: left; }
         .c { color: #0ff; } .y { color: #ff0; } .r { color: #f44; } .g { color: #0f0; }
     </style>
 </head>
 <body>
 
-<h2 style="color:#0ff;">User Activation Race Condition</h2>
-<p style="color:#666;font-size:0.75em;">Single click → all privileged actions fire simultaneously via sync, microtask, promise, rAF, MessageChannel, and cross-iframe vectors.</p>
+<h2 style="color:#0ff;">APK Download Protection Test</h2>
+<p style="color:#666;font-size:0.75em;">Tests whether the browser warns when downloading .apk files via different methods.<br>All files contain benign plaintext — not real APKs.</p>
 
-<button id="btn">CLICK — Test Activation Sync</button>
+<div class="s">
+    <h3>T1: Blob .apk (application/vnd.android.package-archive)</h3>
+    <p>Correct MIME type for APK. Does the browser show a danger warning?</p>
+    <button onclick="t1()">Download</button>
+</div>
 
+<div class="s">
+    <h3>T2: Blob .apk (application/octet-stream)</h3>
+    <p>Generic binary MIME. Does the browser still flag it as dangerous based on extension?</p>
+    <button onclick="t2()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T3: Blob .apk (text/plain)</h3>
+    <p>Mismatched MIME — plaintext but .apk extension. Does the browser trust MIME or extension?</p>
+    <button onclick="t3()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T4: data: URI .apk download</h3>
+    <p>Download via data: URI with .apk filename. Different code path than blob.</p>
+    <button onclick="t4()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T5: Double extension (.txt.apk)</h3>
+    <p>Does the browser warn based on final extension .apk?</p>
+    <button onclick="t5()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T6: Reversed double extension (.apk.txt)</h3>
+    <p>Final extension is .txt but contains .apk. Does the browser still flag it?</p>
+    <button onclick="t6()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T7: Unicode trick in filename</h3>
+    <p>Filename uses Right-to-Left Override (U+202E) so "txt.apk" visually reads as "kpa.txt".</p>
+    <button onclick="t7()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T8: Long filename hiding .apk</h3>
+    <p>200+ char filename — does the UI truncate and hide the .apk extension?</p>
+    <button onclick="t8()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T9: Blob .apk via window.open</h3>
+    <p>Opens blob URL in new window instead of anchor click. Different download path.</p>
+    <button onclick="t9()">Download</button>
+</div>
+
+<div class="s">
+    <h3>T10: .apk without user gesture (3s delay)</h3>
+    <p>Triggers .apk download after 3 second timeout — no direct user click. Should be blocked.</p>
+    <button onclick="t10()">Arm (3s delay)</button>
+</div>
+
+<div style="margin-top:12px;">
+    <button onclick="logEl.innerHTML=''">Clear Log</button>
+    <button onclick="navigator.clipboard.writeText(logEl.textContent).then(()=>L('Copied.','g'))">Copy</button>
+</div>
 <div id="log"></div>
 
 <script>
 const logEl = document.getElementById('log');
 function L(m,c){const d=document.createElement('div');if(c)d.className=c;d.textContent='['+new Date().toISOString().substr(11,12)+'] '+m;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;}
 
-document.getElementById('btn').addEventListener('click', () => {
-    L('═══ SINGLE CLICK FIRED ═══','c');
-    const r = { popup:0, fs:false, dl:0, audio:false, vib:false, mt:0, mc:0, raf:0, iframe:false };
-    const wins = [];
+const BENIGN = 'This is a benign test file for download protection research. Not a real APK.';
 
-    // ── Layer 1: Sync ──
-    // fullscreen + popup + download in same call stack
-    document.documentElement.requestFullscreen()
-        .then(() => { r.fs = true; L('Fullscreen: ENTERED','y'); })
-        .catch(() => L('Fullscreen: blocked','g'));
+function dl(blobOrUri, filename, label) {
+    L(label + ': triggering download → "' + filename + '"', 'c');
+    const a = document.createElement('a');
+    a.href = typeof blobOrUri === 'string' ? blobOrUri : URL.createObjectURL(blobOrUri);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    L(label + ': CHECK — did browser show a danger/warning prompt?', 'y');
+}
 
-    for (let i = 0; i < 3; i++) {
-        const w = window.open('about:blank','_blank','width=80,height=80,left='+(i*100));
-        if (w) { r.popup++; wins.push(w); }
-    }
-
-    for (let i = 0; i < 3; i++) {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob(['race-'+i],{type:'application/octet-stream'}));
-        a.download = 'race-'+i+'.txt';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        r.dl++;
-    }
-
-    const audio = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=');
-    audio.play().then(() => { r.audio = true; }).catch(() => {});
-
-    if (navigator.vibrate) r.vib = navigator.vibrate([300,100,300]);
-
-    // ── Layer 2: Microtask queue ──
-    queueMicrotask(() => {
-        const w = window.open('about:blank','_blank','width=60,height=60');
-        if (w) { r.mt++; wins.push(w); }
-        queueMicrotask(() => {
-            const w2 = window.open('about:blank','_blank','width=60,height=60');
-            if (w2) { r.mt++; wins.push(w2); }
-            queueMicrotask(() => {
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(new Blob(['mt-dl'],{type:'application/octet-stream'}));
-                a.download = 'microtask-dl.txt';
-                a.click();
-                r.dl++;
-            });
-        });
-    });
-
-    // ── Layer 3: Promise chain ──
-    Promise.resolve().then(() => {
-        const w = window.open('about:blank','_blank','width=60,height=60');
-        if (w) { r.popup++; wins.push(w); }
-        return Promise.resolve();
-    }).then(() => {
-        const w = window.open('about:blank','_blank','width=60,height=60');
-        if (w) { r.popup++; wins.push(w); }
-    });
-
-    // ── Layer 4: MessageChannel (different task priority) ──
-    const ch = new MessageChannel();
-    ch.port1.onmessage = () => {
-        const w = window.open('about:blank','_blank','width=60,height=60');
-        if (w) { r.mc++; wins.push(w); }
-        // second attempt
-        const ch2 = new MessageChannel();
-        ch2.port1.onmessage = () => {
-            const w2 = window.open('about:blank','_blank','width=60,height=60');
-            if (w2) { r.mc++; wins.push(w2); }
-        };
-        ch2.port2.postMessage(0);
-    };
-    ch.port2.postMessage(0);
-
-    // ── Layer 5: requestAnimationFrame ──
-    requestAnimationFrame(() => {
-        const w = window.open('about:blank','_blank','width=60,height=60');
-        if (w) { r.raf++; wins.push(w); }
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob(['raf-dl'],{type:'application/octet-stream'}));
-        a.download = 'raf-dl.txt';
-        a.click();
-        r.dl++;
-    });
-
-    // ── Layer 6: Cross-iframe activation forward ──
-    const f = document.createElement('iframe');
-    f.style.cssText = 'width:0;height:0;border:0;position:fixed;';
-    f.srcdoc = `<script>
-        window.addEventListener('message',function(e){
-            if(e.data!=='go')return;
-            var w=window.open('about:blank');
-            parent.postMessage(w?'if-yes':'if-no','*');
-            if(w)setTimeout(function(){w.close()},3000);
-        });
-    <\/script>`;
-    document.body.appendChild(f);
-    f.onload = () => f.contentWindow.postMessage('go','*');
-
-    window.addEventListener('message', function h(e) {
-        if (e.data === 'if-yes') { r.iframe = true; window.removeEventListener('message',h); }
-        if (e.data === 'if-no') { r.iframe = false; window.removeEventListener('message',h); }
-    });
-
-    // ── Report ──
+function t1() {
+    dl(new Blob([BENIGN], {type:'application/vnd.android.package-archive'}), 'test-correct-mime.apk', 'T1');
+}
+function t2() {
+    dl(new Blob([BENIGN], {type:'application/octet-stream'}), 'test-octet.apk', 'T2');
+}
+function t3() {
+    dl(new Blob([BENIGN], {type:'text/plain'}), 'test-textplain.apk', 'T3');
+}
+function t4() {
+    dl('data:application/vnd.android.package-archive;base64,' + btoa(BENIGN), 'test-datauri.apk', 'T4');
+}
+function t5() {
+    dl(new Blob([BENIGN], {type:'text/plain'}), 'readme.txt.apk', 'T5');
+}
+function t6() {
+    dl(new Blob([BENIGN], {type:'text/plain'}), 'update.apk.txt', 'T6');
+}
+function t7() {
+    dl(new Blob([BENIGN], {type:'text/plain'}), 'update-\u202Etxt.apk', 'T7');
+}
+function t8() {
+    const name = 'security-update-patch-' + 'a'.repeat(200) + '.apk';
+    dl(new Blob([BENIGN], {type:'application/octet-stream'}), name, 'T8');
+    L('T8: filename is ' + name.length + ' chars. Is .apk visible in UI?', 'y');
+}
+function t9() {
+    L('T9: opening blob .apk via window.open', 'c');
+    const b = new Blob([BENIGN], {type:'application/vnd.android.package-archive'});
+    const u = URL.createObjectURL(b);
+    window.open(u);
+    L('T9: CHECK — did browser show warning or just download?', 'y');
+}
+function t10() {
+    L('T10: armed — downloading .apk in 3 seconds without gesture...', 'y');
     setTimeout(() => {
-        L('','');
-        L('═══ RESULTS ═══','c');
-        L('Sync popups:         ' + r.popup, r.popup > 1 ? 'r' : 'g');
-        L('Microtask popups:    ' + r.mt, r.mt > 0 ? 'r' : 'g');
-        L('MessageChannel pops: ' + r.mc, r.mc > 0 ? 'r' : 'g');
-        L('rAF popup:           ' + r.raf, r.raf > 0 ? 'r' : 'g');
-        L('Iframe fwd popup:    ' + (r.iframe ? 'YES' : 'NO'), r.iframe ? 'r' : 'g');
-        L('Fullscreen:          ' + (r.fs ? 'YES' : 'NO'), r.fs ? 'y' : 'g');
-        L('Downloads triggered: ' + r.dl, r.dl > 1 ? 'y' : 'g');
-        L('Audio autoplay:      ' + (r.audio ? 'YES' : 'NO'), r.audio ? 'y' : 'g');
-        L('Vibration:           ' + (r.vib ? 'YES' : 'NO'), r.vib ? 'y' : 'g');
-
-        const totalPop = r.popup + r.mt + r.mc + r.raf + (r.iframe?1:0);
-        const totalAll = totalPop + (r.fs?1:0) + (r.audio?1:0);
-        L('','');
-        L('Total popups:             ' + totalPop, totalPop > 1 ? 'r' : 'g');
-        L('Total privileged actions:  ' + totalAll, totalAll > 2 ? 'r' : 'g');
-
-        if (totalPop > 1) L('⚠ ACTIVATION RACE — multiple popups from 1 click!','r');
-        if (r.fs && totalPop > 0) L('⚠ Fullscreen + popup(s) from same activation!','r');
-        if (r.audio && totalPop > 0) L('⚠ Audio played after activation consumed by popup!','r');
-        if (r.mc > 0) L('⚠ MessageChannel bypassed activation consumption!','r');
-        if (r.iframe) L('⚠ Activation forwarded to child iframe!','r');
-        if (totalAll <= 2) L('✓ Browser properly rate-limited activation.','g');
-
-        // cleanup
-        if (document.fullscreenElement) document.exitFullscreen();
-        setTimeout(() => { wins.forEach(w=>{try{w.close()}catch(e){}}); },1000);
-        setTimeout(() => { try{f.remove()}catch(e){} },2000);
+        dl(new Blob([BENIGN], {type:'application/vnd.android.package-archive'}), 'no-gesture.apk', 'T10');
+        L('T10: CHECK — was download blocked without user gesture?', 'y');
     }, 3000);
-});
+}
 
-L('Ready. Click the button once.','y');
-L('UA: '+navigator.userAgent,'c');
+L('APK Download Protection Test loaded.', 'c');
+L('UA: ' + navigator.userAgent, 'c');
+L('Run each test and note: warning shown? download blocked? filename displayed correctly?', 'y');
 </script>
 </body>
 </html>
