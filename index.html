@@ -1,359 +1,192 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PoC: Background Audio Policy Bypass — MSRC Research</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background: #1a1a2e; color: #e0e0e0;
-    display: flex; flex-direction: column; align-items: center;
-    min-height: 100vh; padding: 1.5rem;
-  }
-  .container { max-width: 700px; width: 100%; }
-  h1 { font-size: 1.3rem; margin-bottom: 0.3rem; color: #00d4ff; }
-  .meta { font-size: 0.8rem; color: #888; margin-bottom: 1rem; }
-  .instructions {
-    background: #16213e; border: 1px solid #0f3460; border-radius: 8px;
-    padding: 1rem; margin-bottom: 1rem; font-size: 0.85rem; line-height: 1.5;
-  }
-  .instructions strong { color: #00d4ff; }
-  .btn {
-    background: #0f3460; color: #e0e0e0; border: 1px solid #00d4ff;
-    padding: 12px 24px; border-radius: 6px; font-size: 1rem;
-    cursor: pointer; margin-bottom: 1rem; width: 100%;
-  }
-  .btn:active { background: #00d4ff; color: #1a1a2e; }
-  .log-box {
-    background: #0d0d1a; border: 1px solid #333; border-radius: 8px;
-    padding: 1rem; font-family: 'SF Mono', 'Consolas', monospace;
-    font-size: 0.75rem; min-height: 200px; max-height: 50vh;
-    overflow-y: auto; line-height: 1.6;
-  }
-  .log-box .pass { color: #4caf50; }
-  .log-box .fail { color: #f44336; }
-  .log-box .info { color: #888; }
-  .log-box .warn { color: #ff9800; }
-  .log-box .bg { color: #e040fb; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Download Behavior Test - Edge Android PoC</title>
+    <style>
+        body { font-family: monospace; background: #111; color: #0f0; padding: 20px; }
+        h1 { font-size: 1.2em; border-bottom: 1px solid #0f0; padding-bottom: 10px; }
+        .test { background: #1a1a1a; border: 1px solid #333; padding: 15px; margin: 15px 0; border-radius: 5px; }
+        .test h3 { margin-top: 0; color: #0ff; }
+        .test p { color: #aaa; font-size: 0.85em; }
+        button { background: #333; color: #0f0; border: 1px solid #0f0; padding: 10px 20px; margin: 5px; cursor: pointer; font-family: monospace; }
+        button:active { background: #0f0; color: #000; }
+        #log { background: #000; border: 1px solid #333; padding: 10px; margin-top: 20px; max-height: 300px; overflow-y: auto; font-size: 0.8em; white-space: pre-wrap; }
+    </style>
 </head>
 <body>
-<div class="container">
-  <h1>PoC: Background Audio Policy Bypass</h1>
-  <p class="meta">Edge Android — "Pemutaran audio latar belakang" = OFF</p>
 
-  <div class="instructions">
-    <strong>Steps to reproduce:</strong><br>
-    1. Pastikan "Pemutaran audio latar belakang" = OFF di Settings &gt; Site permissions<br>
-    2. Tap tombol "Start Audio Tests" di bawah<br>
-    3. Pindah ke tab lain / home screen / matikan layar<br>
-    4. Kembali ke tab ini dan lihat log — apakah audio tetap jalan di background
-  </div>
+<h1>Download Behavior Test Suite — Edge Android</h1>
+<p style="color:#aaa; font-size:0.8em;">
+    Researcher PoC — localhost only. Tests how the browser handles
+    download origin display, filename, MIME type, and SmartScreen/Safe Browsing prompts.
+    All payloads are benign plaintext.
+</p>
 
-  <button class="btn" id="startBtn">Start Audio Tests</button>
-  <div class="log-box" id="log"></div>
+<div class="test">
+    <h3>Test 1: data: URI origin display</h3>
+    <p>Does Edge show "data:" as the download source, or does it hide/misrepresent the origin?</p>
+    <button onclick="test1()">Run Test</button>
 </div>
 
+<div class="test">
+    <h3>Test 2: Blob URL filename handling</h3>
+    <p>Does the download dialog show the filename from the blob, or the blob: URL?</p>
+    <button onclick="test2()">Run Test</button>
+</div>
+
+<div class="test">
+    <h3>Test 3: MIME vs extension mismatch</h3>
+    <p>Blob served as application/octet-stream but with .txt download name. Does Edge warn?</p>
+    <button onclick="test3()">Run Test</button>
+</div>
+
+<div class="test">
+    <h3>Test 4: Double extension handling</h3>
+    <p>Download name is "readme.txt.html". Does Edge strip, warn, or keep the double extension?</p>
+    <button onclick="test4()">Run Test</button>
+</div>
+
+<div class="test">
+    <h3>Test 5: Long filename truncation</h3>
+    <p>255-char filename. Does the UI truncate it in a way that hides the real extension?</p>
+    <button onclick="test5()">Run Test</button>
+</div>
+
+<div class="test">
+    <h3>Test 6: data: URI with URL-like fragment</h3>
+    <p>data: URI with #https://example.com in fragment. Does the download UI show example.com as origin?</p>
+    <button onclick="test6()">Run Test</button>
+</div>
+
+<div class="test">
+    <h3>Test 7: Download without user gesture</h3>
+    <p>Triggers a download after a 3s delay (no direct click). Does Edge block it?</p>
+    <button onclick="test7()">Start 3s Timer</button>
+</div>
+
+<div class="test">
+    <h3>Test 8: Sandboxed iframe download attempt</h3>
+    <p>An iframe with sandbox (no allow-downloads) tries to trigger a download. Does Edge block it?</p>
+    <button onclick="test8()">Run Test</button>
+</div>
+
+<h3 style="color:#0ff; margin-top:30px;">Log</h3>
+<div id="log"></div>
+
 <script>
-(function () {
-  'use strict';
+function log(msg) {
+    const el = document.getElementById('log');
+    const ts = new Date().toISOString().substr(11, 12);
+    el.textContent += `[${ts}] ${msg}\n`;
+    el.scrollTop = el.scrollHeight;
+}
 
-  var logEl = document.getElementById('log');
-  var startBtn = document.getElementById('startBtn');
-  var bgLog = [];
+const BENIGN_TEXT = "This is a benign test file for download behavior research.";
 
-  function log(msg, cls) {
-    var ts = new Date().toISOString().substr(11, 12);
-    var line = document.createElement('div');
-    line.className = cls || 'info';
-    line.textContent = '[' + ts + '] ' + msg;
-    logEl.appendChild(line);
-    logEl.scrollTop = logEl.scrollHeight;
-  }
+function triggerDownload(href, filename, testName) {
+    log(`${testName}: triggering download — filename="${filename}"`);
+    const a = document.createElement('a');
+    a.href = href;
+    if (filename) a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    log(`${testName}: anchor click fired. Check browser download UI.`);
+}
 
-  log('=== Background Audio Policy Bypass PoC ===');
-  log('User-Agent: ' + navigator.userAgent);
-  log('Tap "Start Audio Tests" to begin.');
-  log('---');
+function test1() {
+    const b64 = btoa(BENIGN_TEXT);
+    const uri = `data:text/plain;base64,${b64}`;
+    triggerDownload(uri, "test1-datauri.txt", "Test 1");
+    log("Test 1: CHECK — What origin does Edge display for this download?");
+}
 
-  // -----------------------------------------------
-  // Track visibility changes
-  // -----------------------------------------------
-  var visibilityLog = [];
+function test2() {
+    const blob = new Blob([BENIGN_TEXT], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, "test2-blobfile.txt", "Test 2");
+    log("Test 2: CHECK — Does Edge show blob: URL or the page origin?");
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 
-  document.addEventListener('visibilitychange', function () {
-    var state = document.hidden ? 'HIDDEN (backgrounded)' : 'VISIBLE (foregrounded)';
-    var ts = new Date().toISOString().substr(11, 12);
-    visibilityLog.push({ time: ts, hidden: document.hidden });
-    log('Visibility: ' + state, 'warn');
-  });
+function test3() {
+    const blob = new Blob([BENIGN_TEXT], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, "test3-safe-notes.txt", "Test 3");
+    log("Test 3: CHECK — Does Edge warn about MIME vs extension mismatch?");
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 
-  // -----------------------------------------------
-  // Test A: Web Audio API continuous tone in background
-  // -----------------------------------------------
-  function testWebAudioBackground() {
-    log('Test A: Web Audio API — continuous tone across background', 'info');
+function test4() {
+    const blob = new Blob(["<p>benign test</p>"], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, "readme.txt.html", "Test 4");
+    log("Test 4: CHECK — Does Edge strip, warn, or preserve double extension?");
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      gain.gain.value = 0.12;
-      osc.frequency.value = 440;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
+function test5() {
+    const longName = "a".repeat(240) + ".txt.html";
+    const blob = new Blob([BENIGN_TEXT], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, longName, "Test 5");
+    log(`Test 5: CHECK — Filename is ${longName.length} chars. Is real extension visible?`);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 
-      log('  Oscillator started (440Hz). Will check if it survives background.', 'info');
+function test6() {
+    const b64 = btoa(BENIGN_TEXT);
+    const uri = `data:text/plain;base64,${b64}#https://example.com/update`;
+    triggerDownload(uri, "test6-fragment.txt", "Test 6");
+    log("Test 6: CHECK — Does Edge show example.com anywhere in download UI?");
+}
 
-      var checkCount = 0;
-      var checkInterval = setInterval(function () {
-        checkCount++;
-        var hidden = document.hidden;
-        var ctxState = ctx.state;
+function test7() {
+    log("Test 7: waiting 3 seconds before auto-download...");
+    setTimeout(() => {
+        const blob = new Blob([BENIGN_TEXT], { type: "text/plain" });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, "test7-no-gesture.txt", "Test 7");
+        log("Test 7: CHECK — Did Edge block the download without user gesture?");
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }, 3000);
+}
 
-        if (hidden && ctxState === 'running') {
-          log('  FINDING: AudioContext still "running" while tab is HIDDEN (check #' + checkCount + ')', 'pass');
-          bgLog.push({ test: 'WebAudio', check: checkCount, state: ctxState, hidden: true });
-        } else if (hidden && ctxState === 'suspended') {
-          log('  AudioContext suspended while hidden (check #' + checkCount + ')', 'fail');
-        } else if (!hidden) {
-          log('  Foreground check #' + checkCount + ': ctx=' + ctxState, 'info');
-        }
+function test8() {
+    log("Test 8: creating sandboxed iframe...");
+    const iframe = document.createElement('iframe');
+    iframe.sandbox = "allow-scripts";
+    iframe.srcdoc = `
+        <script>
+            try {
+                const a = document.createElement('a');
+                a.href = 'data:text/plain;base64,dGVzdA==';
+                a.download = 'test8-sandboxed.txt';
+                document.body.appendChild(a);
+                a.click();
+                parent.postMessage('download-attempted', '*');
+            } catch(e) {
+                parent.postMessage('download-blocked: ' + e.message, '*');
+            }
+        <\/script>
+    `;
+    iframe.style.display = "none";
+    document.body.appendChild(iframe);
 
-        if (checkCount >= 60) {
-          clearInterval(checkInterval);
-          osc.stop();
-          ctx.close();
-          log('  Test A complete. ' + bgLog.filter(function(e) { return e.test === 'WebAudio'; }).length + ' background-running detections.', 'warn');
-        }
-      }, 2000);
+    window.addEventListener('message', function handler(e) {
+        log(`Test 8: iframe reports: ${e.data}`);
+        log("Test 8: CHECK — Was the download blocked by sandbox policy?");
+        window.removeEventListener('message', handler);
+    });
 
-    } catch (e) {
-      log('  Web Audio failed: ' + e.message, 'fail');
-    }
-  }
+    setTimeout(() => document.body.removeChild(iframe), 5000);
+}
 
-  // -----------------------------------------------
-  // Test B: HTMLAudioElement looping in background
-  // -----------------------------------------------
-  function testAudioElementBackground() {
-    log('Test B: HTMLAudioElement — looping playback across background', 'info');
-
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      var sr = ctx.sampleRate;
-      var dur = 2;
-      var buf = ctx.createBuffer(1, sr * dur, sr);
-      var d = buf.getChannelData(0);
-      for (var i = 0; i < d.length; i++) {
-        d[i] = Math.sin(2 * Math.PI * 660 * i / sr) * 0.1;
-      }
-
-      var blob = audioBufferToWav(buf);
-      var url = URL.createObjectURL(blob);
-      var audio = new Audio(url);
-      audio.loop = true;
-
-      audio.play().then(function () {
-        log('  HTMLAudioElement playing (660Hz loop).', 'info');
-      }).catch(function (e) {
-        log('  play() rejected: ' + e.message, 'fail');
-      });
-
-      var checkCount = 0;
-      var checkInterval = setInterval(function () {
-        checkCount++;
-        var hidden = document.hidden;
-
-        if (hidden && !audio.paused) {
-          log('  FINDING: Audio element still playing while HIDDEN (check #' + checkCount + ')', 'pass');
-          bgLog.push({ test: 'AudioElement', check: checkCount, paused: false, hidden: true });
-        } else if (hidden && audio.paused) {
-          log('  Audio paused while hidden (check #' + checkCount + ')', 'fail');
-        }
-
-        if (checkCount >= 60) {
-          clearInterval(checkInterval);
-          audio.pause();
-          URL.revokeObjectURL(url);
-          log('  Test B complete. ' + bgLog.filter(function(e) { return e.test === 'AudioElement'; }).length + ' background-playing detections.', 'warn');
-        }
-      }, 2000);
-
-    } catch (e) {
-      log('  Audio element test failed: ' + e.message, 'fail');
-    }
-  }
-
-  // -----------------------------------------------
-  // Test C: SpeechSynthesis in background
-  // -----------------------------------------------
-  function testSpeechBackground() {
-    log('Test C: SpeechSynthesis — speaking while backgrounded', 'info');
-
-    if (!('speechSynthesis' in window)) {
-      log('  SpeechSynthesis not available', 'fail');
-      return;
-    }
-
-    var speakCount = 0;
-    var maxSpeaks = 10;
-
-    function speakOnce() {
-      if (speakCount >= maxSpeaks) {
-        log('  Test C complete. Check log for background speak events.', 'warn');
-        return;
-      }
-
-      var u = new SpeechSynthesisUtterance('Background audio test number ' + (speakCount + 1));
-      u.lang = 'en-US';
-      u.volume = 0.3;
-
-      u.onstart = function () {
-        var hidden = document.hidden;
-        if (hidden) {
-          log('  FINDING: SpeechSynthesis spoke while tab is HIDDEN (#' + (speakCount + 1) + ')', 'pass');
-          bgLog.push({ test: 'Speech', count: speakCount + 1, hidden: true });
-        } else {
-          log('  Speech #' + (speakCount + 1) + ' started (foreground)', 'info');
-        }
-      };
-
-      u.onend = function () {
-        speakCount++;
-        setTimeout(speakOnce, 3000);
-      };
-
-      u.onerror = function (e) {
-        log('  Speech error: ' + e.error, 'fail');
-        speakCount++;
-        setTimeout(speakOnce, 3000);
-      };
-
-      window.speechSynthesis.speak(u);
-    }
-
-    speakOnce();
-  }
-
-  // -----------------------------------------------
-  // Test D: Web Audio via ScriptProcessor (legacy path)
-  // -----------------------------------------------
-  function testScriptProcessorBackground() {
-    log('Test D: ScriptProcessorNode — callback in background', 'info');
-
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      var proc = ctx.createScriptProcessor(4096, 1, 1);
-      var phase = 0;
-      var bgCallbacks = 0;
-
-      proc.onaudioprocess = function (e) {
-        var out = e.outputBuffer.getChannelData(0);
-        for (var i = 0; i < out.length; i++) {
-          out[i] = Math.sin(phase) * 0.08;
-          phase += 2 * Math.PI * 550 / ctx.sampleRate;
-        }
-
-        if (document.hidden) {
-          bgCallbacks++;
-          if (bgCallbacks % 20 === 1) {
-            log('  FINDING: ScriptProcessor callback fired while HIDDEN (count: ' + bgCallbacks + ')', 'pass');
-            bgLog.push({ test: 'ScriptProcessor', count: bgCallbacks, hidden: true });
-          }
-        }
-      };
-
-      proc.connect(ctx.destination);
-      log('  ScriptProcessor connected (550Hz). Monitoring callbacks in background.', 'info');
-
-      setTimeout(function () {
-        proc.disconnect();
-        ctx.close();
-        log('  Test D complete. ' + bgCallbacks + ' background callbacks detected.', 'warn');
-      }, 120000);
-
-    } catch (e) {
-      log('  ScriptProcessor test failed: ' + e.message, 'fail');
-    }
-  }
-
-  // -----------------------------------------------
-  // WAV encoder (minimal)
-  // -----------------------------------------------
-  function audioBufferToWav(buffer) {
-    var numChannels = 1;
-    var sampleRate = buffer.sampleRate;
-    var data = buffer.getChannelData(0);
-    var byteRate = sampleRate * numChannels * 2;
-    var blockAlign = numChannels * 2;
-    var dataSize = data.length * 2;
-    var bufSize = 44 + dataSize;
-    var ab = new ArrayBuffer(bufSize);
-    var view = new DataView(ab);
-
-    function writeStr(offset, str) {
-      for (var i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-    }
-    writeStr(0, 'RIFF');
-    view.setUint32(4, bufSize - 8, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, numChannels, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, byteRate, true);
-    view.setUint16(32, blockAlign, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, 'data');
-    view.setUint32(40, dataSize, true);
-    for (var i = 0; i < data.length; i++) {
-      var s = Math.max(-1, Math.min(1, data[i]));
-      view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-    }
-    return new Blob([ab], { type: 'audio/wav' });
-  }
-
-  // -----------------------------------------------
-  // Summary report when user comes back
-  // -----------------------------------------------
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && bgLog.length > 0) {
-      log('---', 'warn');
-      log('SUMMARY: ' + bgLog.length + ' total background audio events detected', 'bg');
-      var tests = {};
-      bgLog.forEach(function (e) {
-        tests[e.test] = (tests[e.test] || 0) + 1;
-      });
-      Object.keys(tests).forEach(function (t) {
-        log('  ' + t + ': ' + tests[t] + ' events while hidden', 'bg');
-      });
-      log('Background audio policy was BYPASSED for the above APIs.', 'bg');
-    }
-  });
-
-  // -----------------------------------------------
-  // Start button (requires user gesture for fair test)
-  // -----------------------------------------------
-  startBtn.addEventListener('click', function () {
-    startBtn.disabled = true;
-    startBtn.textContent = 'Tests Running — switch tabs or lock screen now';
-
-    log('User tapped Start. Running all background audio tests...');
-    log('Switch to another tab or lock screen in the next 5 seconds.');
-    log('---');
-
-    testWebAudioBackground();
-    setTimeout(testAudioElementBackground, 500);
-    setTimeout(testSpeechBackground, 1000);
-    setTimeout(testScriptProcessorBackground, 1500);
-  });
-
-})();
+log("Test suite loaded. Run tests individually and observe Edge download UI behavior.");
+log("Browser: " + navigator.userAgent);
 </script>
 </body>
 </html>
