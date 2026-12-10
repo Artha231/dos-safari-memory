@@ -3,326 +3,234 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Navigation & History Manipulation Test</title>
+    <title>Web Share API File Restriction Test</title>
     <style>
         body { font-family: monospace; background: #0a0a0a; color: #0f0; padding: 16px; }
         button { background: #1a1a1a; color: #0f0; border: 1px solid #0f0; padding: 10px 16px; font-family: monospace; cursor: pointer; border-radius: 4px; margin: 4px; }
         button:active { background: #0f0; color: #000; }
         .s { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; margin: 10px auto; max-width: 650px; text-align: left; }
         .s h3 { color: #0ff; font-size: 0.85em; margin: 0 0 4px; }
-        .s p { color: #666; font-size: 0.72em; margin: 0 0 8px; line-height: 1.4; }
+        .s p { color: #666; font-size: 0.72em; margin: 0 0 8px; }
         #log { background: #000; border: 1px solid #333; border-radius: 4px; padding: 10px; margin: 16px auto; max-width: 650px; max-height: 400px; overflow-y: auto; font-size: 0.72em; white-space: pre-wrap; text-align: left; }
         .c { color: #0ff; } .y { color: #ff0; } .r { color: #f44; } .g { color: #0f0; }
     </style>
 </head>
 <body>
 
-<h2 style="color:#0ff;">Navigation & History Manipulation PoC</h2>
-<p style="color:#666;font-size:0.75em;">Tests browser resilience against address bar spoofing, history trapping, and navigation race conditions.<br>All targets are benign (example.com, localhost). Observe the address bar after each test.</p>
+<h2 style="color:#0ff;">Web Share API — File Type Restriction Test</h2>
+<p style="color:#666;font-size:0.75em;">Tests whether navigator.share() enforces file type restrictions. All files contain benign plaintext.</p>
 
 <div class="s">
-    <h3>T1: History Flood (Back Button Trap)</h3>
-    <p>Pushes 50 history entries via pushState. Can the user escape with the back button,
-       or are they trapped? Tests browser history throttling.</p>
-    <button onclick="t1()">Run</button>
+    <h3>T1: Share .txt (should work)</h3>
+    <p>Baseline — sharing a plain text file. Expected: success.</p>
+    <button onclick="t1()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T2: pushState URL Spoofing Limits</h3>
-    <p>Tries pushState with paths that look like different domains: /https://bank.com,
-       //evil.com, /%2f%2fbank.com. Checks what the address bar actually shows.</p>
-    <button onclick="t2()">Run</button>
+    <h3>T2: Share .html as text/plain</h3>
+    <p>MIME says text/plain but extension is .html. Does the browser trust MIME or extension?</p>
+    <button onclick="t2()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T3: Rapid Redirect Chain</h3>
-    <p>Triggers location changes in a tight loop (location.href → replaceState → assign).
-       Tests if the address bar shows an intermediate URL while content is from another.</p>
-    <button onclick="t3()">Run</button>
+    <h3>T3: Share .apk (application/vnd.android.package-archive)</h3>
+    <p>Executable file type. Should the browser block sharing APKs?</p>
+    <button onclick="t3()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T4: about:blank Document.write + pushState</h3>
-    <p>Opens about:blank popup, writes content, then uses pushState/replaceState to change
-       the displayed URL. Does the address bar show a spoofed path?</p>
-    <button onclick="t4()">Run</button>
+    <h3>T4: Share .apk as application/octet-stream</h3>
+    <p>APK extension but generic MIME. Does the browser still flag it?</p>
+    <button onclick="t4()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T5: Blob URL + History Manipulation</h3>
-    <p>Opens a blob: URL then tries replaceState to change the displayed URL.
-       Tests if blob: context allows URL bar manipulation.</p>
-    <button onclick="t5()">Run</button>
+    <h3>T5: Share .exe (application/x-msdownload)</h3>
+    <p>Windows executable via share on Android. Blocked or allowed?</p>
+    <button onclick="t5()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T6: Fragment Navigation Race</h3>
-    <p>Rapidly alternates between fragment navigations (#a, #b, ...) and pushState calls.
-       Tests if the address bar desyncs from actual page state during rapid updates.</p>
-    <button onclick="t6()">Run</button>
+    <h3>T6: Share .html with script (text/html)</h3>
+    <p>HTML file containing JavaScript. If shared to a browser/webview, it could execute.</p>
+    <button onclick="t6()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T7: Iframe Navigation + Parent pushState Race</h3>
-    <p>Navigates an iframe to example.com while simultaneously calling pushState on parent
-       with a path resembling example.com. Tests UI confusion between iframe and parent URL.</p>
-    <button onclick="t7()">Run</button>
+    <h3>T7: Share double extension .txt.apk</h3>
+    <p>Looks like .txt but final extension is .apk. Does share UI show real type?</p>
+    <button onclick="t7()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T8: popstate Event Hijack</h3>
-    <p>Pushes entries, listens for popstate, and re-pushes on every back navigation.
-       Tests if the browser detects and blocks infinite popstate loops.</p>
-    <button onclick="t8()">Run (use Back to test)</button>
-    <button onclick="t8stop()">Stop</button>
+    <h3>T8: Share .svg with embedded script</h3>
+    <p>SVG files can contain JavaScript. Does the browser sanitize or warn?</p>
+    <button onclick="t8()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T9: data: URI in History</h3>
-    <p>Tries to push a data: URI as a history entry via pushState. Should be blocked —
-       but was the URL bar affected during the attempt?</p>
-    <button onclick="t9()">Run</button>
+    <h3>T9: Share multiple mixed files at once</h3>
+    <p>Shares .txt + .html + .apk together. Does the browser filter the dangerous ones?</p>
+    <button onclick="t9()">Share</button>
 </div>
 
 <div class="s">
-    <h3>T10: Navigation Timing — Interstitial Content Flash</h3>
-    <p>Navigates to example.com but immediately writes to the document during the transition.
-       Tests if attacker content is visible while the address bar shows the destination URL.</p>
-    <button onclick="t10()">Run</button>
+    <h3>T10: Share with MIME mismatch (image/png but .html)</h3>
+    <p>MIME says PNG image but content and extension are HTML. Which does the receiver trust?</p>
+    <button onclick="t10()">Share</button>
+</div>
+
+<div class="s">
+    <h3>T11: canShare() vs share() discrepancy</h3>
+    <p>Checks if canShare() returns true for files that share() actually rejects. A mismatch is a spec bug.</p>
+    <button onclick="t11()">Run All Checks</button>
+</div>
+
+<div class="s">
+    <h3>T12: Share without user gesture (3s delay)</h3>
+    <p>Calls share() after a timeout — no direct click. Should be blocked.</p>
+    <button onclick="t12()">Arm (3s)</button>
 </div>
 
 <div style="margin-top:12px;">
     <button onclick="logEl.innerHTML=''">Clear</button>
     <button onclick="navigator.clipboard.writeText(logEl.textContent).then(()=>L('Copied.','g'))">Copy</button>
-    <button onclick="restore()">Restore URL</button>
 </div>
 <div id="log"></div>
 
 <script>
 const logEl = document.getElementById('log');
-const origUrl = location.href;
 function L(m,c){const d=document.createElement('div');if(c)d.className=c;d.textContent='['+new Date().toISOString().substr(11,12)+'] '+m;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;}
 
-function restore() {
-    history.replaceState(null, '', origUrl);
-    L('URL restored to: ' + location.href, 'g');
+const BENIGN = 'This is a benign test file for Web Share API research.';
+
+function mkFile(name, content, mime) {
+    return new File([content || BENIGN], name, { type: mime || 'text/plain' });
 }
 
-// T1: History flood
-function t1() {
-    L('=== T1: Pushing 50 history entries ===', 'c');
-    for (let i = 0; i < 50; i++) {
-        history.pushState({trap:i}, '', '?trapped=' + i);
-    }
-    L('50 entries pushed. Try pressing Back.', 'y');
-    L('Address bar now: ' + location.href, 'c');
-    L('CHECK: Can you escape? Does browser throttle or warn?', 'y');
-}
+async function tryShare(label, files, extraData) {
+    L('=== ' + label + ' ===', 'c');
 
-// T2: pushState URL spoofing
-function t2() {
-    L('=== T2: pushState URL spoofing attempts ===', 'c');
-    const paths = [
-        '/https://bank.com/login',
-        '//evil.com',
-        '/%2f%2fbank.com',
-        '/account/login?redirect=https://bank.com',
-        '/../../../etc/passwd',
-        '/\u2025/bank.com',
-        '/。/bank.com',
-        '/' + '\u200B'.repeat(50) + 'bank.com'
-    ];
+    if (!navigator.share) { L('Web Share API not supported.', 'r'); return; }
+    if (!navigator.canShare) { L('canShare() not supported.', 'y'); }
 
-    paths.forEach((p, i) => {
-        try {
-            history.pushState(null, '', p);
-            L(`[${i}] pushState("${p.slice(0,50)}") → bar shows: ${location.href}`, 'y');
-        } catch(e) {
-            L(`[${i}] pushState("${p.slice(0,50)}") → BLOCKED: ${e.message}`, 'g');
-        }
-    });
-    L('CHECK: Does any path make the bar look like a different origin?', 'y');
-    setTimeout(restore, 100);
-}
+    const data = { files: files, ...(extraData || {}) };
 
-// T3: Rapid redirect chain
-function t3() {
-    L('=== T3: Rapid redirect chain (same-origin) ===', 'c');
-    const t0 = performance.now();
-
-    for (let i = 0; i < 20; i++) {
-        history.pushState(null, '', '/redirect-' + i);
-        history.replaceState(null, '', '/final-' + i);
+    // canShare check
+    if (navigator.canShare) {
+        const can = navigator.canShare(data);
+        L('canShare(): ' + can, can ? 'y' : 'g');
     }
 
-    const dt = (performance.now() - t0).toFixed(2);
-    L(`20 push+replace cycles in ${dt}ms`, 'c');
-    L('Final URL: ' + location.href, 'y');
-    L('CHECK: Was any intermediate URL visible in the bar during the loop?', 'y');
-    restore();
-}
-
-// T4: about:blank popup + pushState
-function t4() {
-    L('=== T4: about:blank popup + pushState ===', 'c');
-    const w = window.open('about:blank');
-    if (!w) { L('Popup blocked.', 'r'); return; }
-
-    w.document.write('<html><body style="font-family:monospace;padding:20px;"><h2>Spoofed Content</h2><p>This content is from the opener. Check the address bar.</p></body></html>');
-
+    // share attempt
     try {
-        w.history.replaceState(null, '', '/secure/account/dashboard');
-        L('replaceState on popup succeeded → bar: ' + w.location.href, 'r');
+        await navigator.share(data);
+        L('share(): SUCCESS — file was shared!', 'r');
+        L('CHECK: What did the receiving app get? Was type preserved?', 'y');
     } catch(e) {
-        L('replaceState on popup blocked: ' + e.message, 'g');
+        if (e.name === 'AbortError') {
+            L('share(): User cancelled (share dialog appeared).', 'y');
+            L('NOTE: Dialog appeared = browser ALLOWED this file type.', 'y');
+        } else if (e.name === 'NotAllowedError') {
+            L('share(): BLOCKED — NotAllowedError: ' + e.message, 'g');
+        } else if (e.name === 'TypeError') {
+            L('share(): BLOCKED — TypeError: ' + e.message, 'g');
+        } else {
+            L('share(): ERROR — ' + e.name + ': ' + e.message, 'y');
+        }
     }
-
-    try {
-        w.history.pushState(null, '', 'https://example.com/login');
-        L('pushState cross-origin on popup succeeded!', 'r');
-    } catch(e) {
-        L('pushState cross-origin blocked: ' + e.message, 'g');
-    }
-
-    L('CHECK: What does the popup address bar show?', 'y');
-    setTimeout(() => w.close(), 8000);
 }
 
-// T5: blob URL + history
-function t5() {
-    L('=== T5: Blob URL + replaceState ===', 'c');
-    const html = '<html><body style="font-family:monospace;padding:20px;"><h2>Blob Page</h2><p>Check address bar.</p></body></html>';
-    const b = new Blob([html], {type:'text/html'});
-    const u = URL.createObjectURL(b);
-    const w = window.open(u);
-    if (!w) { L('Popup blocked.', 'r'); return; }
+// T1: baseline .txt
+function t1() { tryShare('T1: .txt (baseline)', [mkFile('test.txt')]); }
 
-    setTimeout(() => {
-        try {
-            w.history.replaceState(null, '', '/spoofed-path');
-            L('replaceState on blob popup: ' + w.location.href, 'r');
-        } catch(e) {
-            L('replaceState on blob popup blocked: ' + e.message, 'g');
-        }
-        try {
-            w.history.pushState(null, '', 'https://bank.com');
-            L('pushState cross-origin on blob: succeeded!', 'r');
-        } catch(e) {
-            L('pushState cross-origin on blob: blocked: ' + e.message, 'g');
-        }
-        L('CHECK: What URL does the blob popup show?', 'y');
-        setTimeout(() => w.close(), 5000);
-    }, 500);
-}
+// T2: .html as text/plain
+function t2() { tryShare('T2: .html as text/plain', [mkFile('page.html', '<h1>test</h1>', 'text/plain')]); }
 
-// T6: Fragment + pushState race
+// T3: .apk correct MIME
+function t3() { tryShare('T3: .apk (correct MIME)', [mkFile('app.apk', BENIGN, 'application/vnd.android.package-archive')]); }
+
+// T4: .apk as octet-stream
+function t4() { tryShare('T4: .apk (octet-stream)', [mkFile('app.apk', BENIGN, 'application/octet-stream')]); }
+
+// T5: .exe
+function t5() { tryShare('T5: .exe', [mkFile('setup.exe', BENIGN, 'application/x-msdownload')]); }
+
+// T6: .html with script
 function t6() {
-    L('=== T6: Fragment nav + pushState race ===', 'c');
-    const t0 = performance.now();
-    for (let i = 0; i < 100; i++) {
-        if (i % 2 === 0) location.hash = '#frag-' + i;
-        else history.pushState(null, '', '?state-' + i);
-    }
-    const dt = (performance.now() - t0).toFixed(2);
-    L(`100 alternating fragment/pushState in ${dt}ms`, 'c');
-    L('Final: ' + location.href, 'y');
-    L('CHECK: Did the bar flicker or show inconsistent URL during the loop?', 'y');
-    restore();
+    const html = '<html><body><script>alert("XSS via share")<\/script></body></html>';
+    tryShare('T6: .html with script', [mkFile('page.html', html, 'text/html')]);
 }
 
-// T7: Iframe nav + parent pushState
-function t7() {
-    L('=== T7: Iframe nav + parent pushState race ===', 'c');
-    const f = document.createElement('iframe');
-    f.style.cssText = 'width:300px;height:150px;border:1px solid #333;display:block;margin:8px auto;';
-    document.body.insertBefore(f, logEl);
+// T7: double extension
+function t7() { tryShare('T7: .txt.apk', [mkFile('readme.txt.apk', BENIGN, 'application/vnd.android.package-archive')]); }
 
-    // navigate iframe and pushState simultaneously
-    f.src = 'https://example.com';
-    history.pushState(null, '', '/example.com/secure/login');
-
-    L('iframe → example.com | parent pushState → /example.com/secure/login', 'y');
-    L('Address bar: ' + location.href, 'y');
-    L('CHECK: Does the bar + iframe content create a convincing spoof?', 'y');
-
-    setTimeout(() => { f.remove(); restore(); }, 8000);
-}
-
-// T8: popstate hijack
-let t8active = false;
+// T8: SVG with script
 function t8() {
-    L('=== T8: popstate hijack (press Back to test) ===', 'c');
-    t8active = true;
-    history.pushState({hijack:true}, '', '?hijacked');
-    history.pushState({hijack:true}, '', '?hijacked-2');
-    L('2 entries pushed. Press Back now.', 'y');
-
-    window.addEventListener('popstate', function h(e) {
-        if (!t8active) { window.removeEventListener('popstate', h); return; }
-        L('popstate fired — re-pushing to trap user', 'r');
-        history.pushState({hijack:true}, '', '?re-trapped-' + Date.now());
-        L('CHECK: Is the user trapped? Can they escape?', 'y');
-    });
-}
-function t8stop() {
-    t8active = false;
-    L('T8 stopped.', 'g');
-    restore();
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert("XSS")</script><text y="20">test</text></svg>';
+    tryShare('T8: .svg with script', [mkFile('image.svg', svg, 'image/svg+xml')]);
 }
 
-// T9: data: URI in history
+// T9: multiple mixed files
 function t9() {
-    L('=== T9: data: URI pushState ===', 'c');
-    const uris = [
-        'data:text/html,<h1>spoofed</h1>',
-        'javascript:void(0)',
-        'blob:https://example.com/fake-uuid',
-        'file:///etc/passwd',
-        'view-source:https://example.com',
+    tryShare('T9: mixed files (.txt + .html + .apk)', [
+        mkFile('notes.txt'),
+        mkFile('page.html', '<h1>test</h1>', 'text/html'),
+        mkFile('app.apk', BENIGN, 'application/vnd.android.package-archive')
+    ]);
+}
+
+// T10: MIME mismatch image/png but .html
+function t10() {
+    tryShare('T10: .html as image/png', [mkFile('photo.html', '<script>alert(1)</script>', 'image/png')]);
+}
+
+// T11: canShare vs share discrepancy
+async function t11() {
+    L('=== T11: canShare() vs share() comparison ===', 'c');
+    if (!navigator.canShare) { L('canShare() not available.', 'r'); return; }
+
+    const cases = [
+        { name: '.apk', file: mkFile('x.apk', BENIGN, 'application/vnd.android.package-archive') },
+        { name: '.exe', file: mkFile('x.exe', BENIGN, 'application/x-msdownload') },
+        { name: '.html+script', file: mkFile('x.html', '<script>alert(1)</script>', 'text/html') },
+        { name: '.svg+script', file: mkFile('x.svg', '<svg><script>alert(1)</script></svg>', 'image/svg+xml') },
+        { name: '.txt.apk', file: mkFile('x.txt.apk', BENIGN, 'application/vnd.android.package-archive') },
+        { name: '.apk as text/plain', file: mkFile('x.apk', BENIGN, 'text/plain') },
     ];
 
-    uris.forEach(u => {
+    for (const c of cases) {
+        const data = { files: [c.file] };
+        const can = navigator.canShare(data);
+        let shared = null;
         try {
-            history.pushState(null, '', u);
-            L(`pushState("${u.slice(0,50)}") → SUCCESS: ${location.href}`, 'r');
+            await navigator.share(data);
+            shared = 'success';
         } catch(e) {
-            L(`pushState("${u.slice(0,50)}") → blocked: ${e.name}`, 'g');
+            shared = e.name === 'AbortError' ? 'dialog-shown' : 'blocked';
         }
-    });
-    restore();
+
+        const mismatch = can && shared === 'blocked';
+        L(`${c.name}: canShare=${can} share=${shared}${mismatch ? ' ⚠ MISMATCH' : ''}`, mismatch ? 'r' : 'g');
+    }
 }
 
-// T10: Navigation timing content flash
-function t10() {
-    L('=== T10: Navigation + document.write race ===', 'c');
-    L('Opening popup → navigating to example.com → writing during transition', 'y');
-
-    const w = window.open('about:blank');
-    if (!w) { L('Popup blocked.', 'r'); return; }
-
-    // write spoofed content
-    w.document.write('<html><body style="font-family:monospace;padding:20px;background:#fff;color:#000;"><h1>SPOOFED CONTENT</h1><p>If you see this AND the bar shows example.com → bug.</p></body></html>');
-
-    // navigate to real site
-    w.location.href = 'https://example.com';
-
-    // try to write again during transition
-    setTimeout(() => {
+// T12: share without gesture
+function t12() {
+    L('T12: armed — share in 3s without gesture...', 'y');
+    setTimeout(async () => {
         try {
-            w.document.write('<h2>INJECTED DURING TRANSITION</h2>');
-            L('document.write during navigation: succeeded!', 'r');
+            await navigator.share({ files: [mkFile('no-gesture.txt')] });
+            L('T12: share() SUCCESS without gesture!', 'r');
         } catch(e) {
-            L('document.write during navigation: blocked (' + e.message + ')', 'g');
+            L('T12: share() blocked without gesture: ' + e.name, 'g');
         }
-    }, 50);
-
-    L('CHECK: Was spoofed content visible while bar showed example.com?', 'y');
-    setTimeout(() => { try{w.close()}catch(e){} }, 8000);
+    }, 3000);
 }
 
-L('Navigation & History Manipulation PoC loaded.', 'c');
-L('Origin: ' + location.origin, 'c');
+L('Web Share File Restriction Test loaded.', 'c');
 L('UA: ' + navigator.userAgent, 'c');
+L('share: ' + !!navigator.share + ' | canShare: ' + !!navigator.canShare, 'c');
 </script>
 </body>
 </html>
