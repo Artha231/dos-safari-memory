@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Background Audio Bypass Test</title>
+<title>TTS Background Bypass Test</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body {
@@ -39,10 +39,10 @@
 </head>
 <body>
 
-<h1>🔊 Background Audio Bypass</h1>
+<h1>🗣 TTS Background Bypass</h1>
 <p class="sub">
-  Tekan tombol, lalu minimize / pindah tab / matikan layar.
-  Kalau masih dengar beep → bypass ditemukan.
+  Tekan START, lalu minimize / pindah tab / matikan layar.
+  Kalau masih dengar suara → bypass ditemukan.
 </p>
 
 <button id="btn" onclick="toggle()">▶ START</button>
@@ -53,10 +53,8 @@
 (function () {
   'use strict';
 
-  var audioCtx = null;
-  var interval = null;
   var running = false;
-  var beepCount = 0;
+  var ttsCount = 0;
   var bgCount = 0;
   var btn = document.getElementById('btn');
   var statusEl = document.getElementById('status');
@@ -69,57 +67,33 @@
     while (statusEl.children.length > 30) statusEl.removeChild(statusEl.lastChild);
   }
 
-  function beep() {
-    if (!audioCtx) return;
-    try {
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+  function speakNext() {
+    if (!running) return;
 
-      var sr = audioCtx.sampleRate;
-      var dur = 0.15;
-      var len = Math.floor(sr * dur);
-      var buf = audioCtx.createBuffer(1, len, sr);
-      var d = buf.getChannelData(0);
-      for (var i = 0; i < len; i++) {
-        var t = i / sr;
-        var env = Math.min(1, Math.min(t * 40, (len - i) / (sr * 0.02)));
-        d[i] = Math.sin(2 * Math.PI * 440 * t) * 0.3 * env;
-      }
-      var src = audioCtx.createBufferSource();
-      src.buffer = buf;
-      src.connect(audioCtx.destination);
-      src.start();
+    ttsCount++;
+    var isBg = document.hidden;
+    if (isBg) bgCount++;
 
-      beepCount++;
-      var isBg = document.hidden;
-      if (isBg) bgCount++;
+    var u = new SpeechSynthesisUtterance('Test number ' + ttsCount);
+    u.lang = 'en-US';
+    u.rate = 1.0;
+    u.volume = 1.0;
 
+    u.onstart = function () {
       addLog(
-        'Beep #' + beepCount + (isBg ? ' [BACKGROUND]' : ' [foreground]') +
-        ' — ctx:' + audioCtx.state,
+        'TTS #' + ttsCount + (isBg ? ' [BACKGROUND]' : ' [foreground]'),
         isBg ? 'ok' : 'info'
       );
-    } catch (e) {
-      addLog('Beep error: ' + e.message, 'fail');
-    }
-  }
+    };
+    u.onerror = function (e) {
+      addLog('TTS error: ' + (e.error || 'unknown'), 'fail');
+      if (running) setTimeout(speakNext, 3000);
+    };
+    u.onend = function () {
+      if (running) setTimeout(speakNext, 3000);
+    };
 
-  function acquireWebLock() {
-    if (navigator.locks) {
-      navigator.locks.request('bg-audio-keepalive', function () {
-        addLog('Web Lock acquired (anti-freeze)', 'warn');
-        return new Promise(function () {});
-      });
-    }
-  }
-
-  function startBroadcastHeartbeat() {
-    try {
-      var bc = new BroadcastChannel('bg-audio-test');
-      setInterval(function () {
-        if (running) bc.postMessage({ ping: Date.now() });
-      }, 1000);
-      addLog('BroadcastChannel heartbeat started', 'info');
-    } catch (e) {}
+    window.speechSynthesis.speak(u);
   }
 
   document.addEventListener('visibilitychange', function () {
@@ -128,46 +102,30 @@
         document.hidden ? '→ Tab BACKGROUNDED' : '→ Tab FOREGROUNDED',
         document.hidden ? 'warn' : 'ok'
       );
-      if (document.hidden && audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().then(function () {
-          addLog('AudioContext resumed in background', 'ok');
-        }).catch(function () {
-          addLog('AudioContext resume blocked in background', 'fail');
-        });
-      }
     }
   });
 
   window.toggle = function () {
     if (running) {
       running = false;
-      clearInterval(interval);
-      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      window.speechSynthesis.cancel();
       btn.textContent = '▶ START';
       btn.className = '';
-      addLog('Stopped. BG beeps: ' + bgCount + '/' + beepCount, bgCount > 0 ? 'ok' : 'fail');
+      addLog('Stopped. BG speaks: ' + bgCount + '/' + ttsCount, bgCount > 0 ? 'ok' : 'fail');
       if (bgCount > 0) {
-        addLog('⚠ BYPASS: Audio played ' + bgCount + 'x in background!', 'ok');
+        addLog('⚠ BYPASS: TTS spoke ' + bgCount + 'x in background!', 'ok');
       } else {
-        addLog('No background audio detected.', 'fail');
+        addLog('No background TTS detected.', 'fail');
       }
     } else {
       running = true;
-      beepCount = 0;
+      ttsCount = 0;
       bgCount = 0;
       btn.textContent = '⏹ STOP';
       btn.className = 'running';
       statusEl.innerHTML = '';
-
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      addLog('AudioContext created — state: ' + audioCtx.state, 'info');
-      addLog('Beep tiap 2 detik. Minimize tab sekarang.', 'warn');
-
-      beep();
-      interval = setInterval(beep, 2000);
-
-      acquireWebLock();
-      startBroadcastHeartbeat();
+      addLog('TTS tiap 3 detik. Minimize tab sekarang.', 'warn');
+      speakNext();
     }
   };
 })();
