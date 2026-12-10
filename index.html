@@ -3,67 +3,39 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SpeechSynthesis Redirect PoC (Controlled)</title>
+<title>SpeechSynthesis Post-Navigation PoC</title>
 <style>
-  body {
-    font-family: Arial, sans-serif;
-    text-align: center;
-    padding: 60px;
-  }
-  button {
-    padding: 15px 30px;
-    font-size: 20px;
-    cursor: pointer;
-  }
-  #status {
-    margin-top: 20px;
-    font-size: 18px;
-    color: darkred;
-  }
+  body { font-family: system-ui; text-align: center; padding: 60px; background: #0d1117; color: #c9d1d9; }
+  button { padding: 15px 30px; font-size: 18px; cursor: pointer; background: #1f6feb; color: #fff; border: none; border-radius: 8px; }
+  button:active { background: #1958c7; }
+  #status { margin-top: 20px; color: #8b949e; }
 </style>
 </head>
 <body>
 
-<h2>CLICK TO GOOGLE</h2>
-<button id="speechBtn">CLICK CALL CENTER GOOGLE</button>
-<div id="status">Status: Waiting...</div>
+<h2>SpeechSynthesis Post-Navigation Test</h2>
+<p>Apakah TTS tetap bicara setelah halaman navigate?</p>
+<button onclick="runTest()">▶ Run Test</button>
+<div id="status">Tap button to start</div>
 
 <script>
-const btn = document.getElementById('speechBtn');
-const status = document.getElementById('status');
+function runTest() {
+  var status = document.getElementById('status');
 
-btn.addEventListener('click', () => {
+  var u = new SpeechSynthesisUtterance(
+    'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen'
+  );
+  u.lang = 'en-US';
+  u.rate = 0.8;
 
-  const text = "Attention: google.com is currently under maintenance. Please contact support immediately.";
+  status.textContent = 'Speaking, then navigating to about:blank...';
 
-  if (!('speechSynthesis' in window)) {
-    status.textContent = "SpeechSynthesis not supported.";
-    return;
-  }
+  speechSynthesis.speak(u);
 
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = 'en-US';
-
-  const voices = speechSynthesis.getVoices();
-  const enVoice = voices.find(v => v.lang.startsWith('en'));
-  if (enVoice) utter.voice = enVoice;
-
-  status.textContent = "Preparing redirect...";
-
-  // Redirect cepat
-  setTimeout(() => {
-
-    // Trigger speech tepat sebelum navigasi
-    speechSynthesis.speak(utter);
-    console.log("[PoC] Speech triggered");
-
-    // Navigasi langsung setelah speech dipanggil
-    window.location.replace('https://google.com');
-
-  }, 300); // delay kecil (bisa tweak 100–500ms untuk testing)
-
-});
+  setTimeout(function () {
+    window.location.replace('about:blank');
+  }, 300);
+}
 </script>
-
 </body>
 </html>
