@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TTS Background Bypass Test</title>
+<title>TTS + Vibration Background Bypass Test</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body {
@@ -28,7 +28,7 @@
     margin-top: 24px; padding: 16px; border-radius: 10px;
     background: #161b22; border: 1px solid #30363d;
     width: 100%; max-width: 380px; font-size: 0.85em;
-    text-align: left; min-height: 120px;
+    text-align: left; min-height: 140px;
   }
   .log-line { margin-bottom: 4px; }
   .ok { color: #2dd4bf; }
@@ -39,10 +39,10 @@
 </head>
 <body>
 
-<h1>🗣 TTS Background Bypass</h1>
+<h1>🗣📳 TTS + Vibration BG Bypass</h1>
 <p class="sub">
   Tekan START, lalu minimize / pindah tab / matikan layar.
-  Kalau masih dengar suara → bypass ditemukan.
+  Kalau masih dengar suara atau HP getar → bypass ditemukan.
 </p>
 
 <button id="btn" onclick="toggle()">▶ START</button>
@@ -55,7 +55,10 @@
 
   var running = false;
   var ttsCount = 0;
-  var bgCount = 0;
+  var ttsBgCount = 0;
+  var vibCount = 0;
+  var vibBgCount = 0;
+  var vibInterval = null;
   var btn = document.getElementById('btn');
   var statusEl = document.getElementById('status');
 
@@ -67,12 +70,13 @@
     while (statusEl.children.length > 30) statusEl.removeChild(statusEl.lastChild);
   }
 
+  // ── TTS ──
   function speakNext() {
     if (!running) return;
 
     ttsCount++;
     var isBg = document.hidden;
-    if (isBg) bgCount++;
+    if (isBg) ttsBgCount++;
 
     var u = new SpeechSynthesisUtterance('Test number ' + ttsCount);
     u.lang = 'en-US';
@@ -85,8 +89,8 @@
         isBg ? 'ok' : 'info'
       );
     };
-    u.onerror = function (e) {
-      addLog('TTS error: ' + (e.error || 'unknown'), 'fail');
+    u.onerror = function () {
+      addLog('TTS #' + ttsCount + ' error', 'fail');
       if (running) setTimeout(speakNext, 3000);
     };
     u.onend = function () {
@@ -96,6 +100,25 @@
     window.speechSynthesis.speak(u);
   }
 
+  // ── Vibration ──
+  function vibrateOnce() {
+    if (!running || !navigator.vibrate) return;
+
+    vibCount++;
+    var isBg = document.hidden;
+    if (isBg) vibBgCount++;
+
+    var ok = navigator.vibrate([200, 100, 200]);
+
+    addLog(
+      'Vibrate #' + vibCount +
+      (isBg ? ' [BACKGROUND]' : ' [foreground]') +
+      (ok ? ' ✓' : ' ✗'),
+      isBg ? (ok ? 'ok' : 'fail') : 'info'
+    );
+  }
+
+  // ── Visibility ──
   document.addEventListener('visibilitychange', function () {
     if (running) {
       addLog(
@@ -105,27 +128,39 @@
     }
   });
 
+  // ── Toggle ──
   window.toggle = function () {
     if (running) {
       running = false;
       window.speechSynthesis.cancel();
+      clearInterval(vibInterval);
+      navigator.vibrate && navigator.vibrate(0);
       btn.textContent = '▶ START';
       btn.className = '';
-      addLog('Stopped. BG speaks: ' + bgCount + '/' + ttsCount, bgCount > 0 ? 'ok' : 'fail');
-      if (bgCount > 0) {
-        addLog('⚠ BYPASS: TTS spoke ' + bgCount + 'x in background!', 'ok');
-      } else {
-        addLog('No background TTS detected.', 'fail');
-      }
+
+      addLog('─── RESULTS ───', 'info');
+      addLog('TTS  bg: ' + ttsBgCount + '/' + ttsCount, ttsBgCount > 0 ? 'ok' : 'fail');
+      addLog('Vib  bg: ' + vibBgCount + '/' + vibCount, vibBgCount > 0 ? 'ok' : 'fail');
+
+      if (ttsBgCount > 0) addLog('⚠ BYPASS: TTS spoke ' + ttsBgCount + 'x in background!', 'ok');
+      if (vibBgCount > 0) addLog('⚠ BYPASS: Vibration fired ' + vibBgCount + 'x in background!', 'ok');
+      if (ttsBgCount === 0 && vibBgCount === 0) addLog('No background bypass detected.', 'fail');
     } else {
       running = true;
-      ttsCount = 0;
-      bgCount = 0;
+      ttsCount = 0; ttsBgCount = 0;
+      vibCount = 0; vibBgCount = 0;
       btn.textContent = '⏹ STOP';
       btn.className = 'running';
       statusEl.innerHTML = '';
-      addLog('TTS tiap 3 detik. Minimize tab sekarang.', 'warn');
+
+      addLog('TTS tiap 3s, Vibrate tiap 4s.', 'warn');
+      addLog('Minimize tab sekarang.', 'warn');
+
+      if (!navigator.vibrate) addLog('Vibration API not available', 'fail');
+
       speakNext();
+      vibrateOnce();
+      vibInterval = setInterval(vibrateOnce, 4000);
     }
   };
 })();
