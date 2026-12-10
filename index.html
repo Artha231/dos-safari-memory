@@ -1,192 +1,389 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Download Behavior Test - Edge Android PoC</title>
+    <title>PiP vs Permission Prompt — Tapjacking Test Harness</title>
     <style>
-        body { font-family: monospace; background: #111; color: #0f0; padding: 20px; }
-        h1 { font-size: 1.2em; border-bottom: 1px solid #0f0; padding-bottom: 10px; }
-        .test { background: #1a1a1a; border: 1px solid #333; padding: 15px; margin: 15px 0; border-radius: 5px; }
-        .test h3 { margin-top: 0; color: #0ff; }
-        .test p { color: #aaa; font-size: 0.85em; }
-        button { background: #333; color: #0f0; border: 1px solid #0f0; padding: 10px 20px; margin: 5px; cursor: pointer; font-family: monospace; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: monospace; background: #0a0a0a; color: #0f0; padding: 12px; }
+        h1 { font-size: 1.1em; color: #0ff; margin-bottom: 8px; }
+        .info { color: #888; font-size: 0.75em; margin-bottom: 16px; line-height: 1.4; }
+        .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+        .test-section { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+        .test-section h3 { color: #0ff; font-size: 0.9em; margin-bottom: 6px; }
+        .test-section p { color: #777; font-size: 0.75em; margin-bottom: 10px; }
+        button { background: #1a1a1a; color: #0f0; border: 1px solid #0f0; padding: 10px 14px; cursor: pointer; font-family: monospace; font-size: 0.8em; border-radius: 4px; }
         button:active { background: #0f0; color: #000; }
-        #log { background: #000; border: 1px solid #333; padding: 10px; margin-top: 20px; max-height: 300px; overflow-y: auto; font-size: 0.8em; white-space: pre-wrap; }
+        button:disabled { opacity: 0.3; }
+        select { background: #1a1a1a; color: #0f0; border: 1px solid #0f0; padding: 8px; font-family: monospace; border-radius: 4px; }
+        video { display: block; width: 100%; max-width: 320px; background: #000; border: 1px solid #333; border-radius: 4px; margin: 10px 0; }
+        canvas { display: none; }
+        #log { background: #000; border: 1px solid #333; border-radius: 4px; padding: 10px; margin-top: 12px; max-height: 350px; overflow-y: auto; font-size: 0.72em; white-space: pre-wrap; line-height: 1.5; }
+        .log-event { color: #0ff; }
+        .log-warn { color: #ff0; }
+        .log-error { color: #f44; }
+        .log-ok { color: #0f0; }
+        .pip-status { display: inline-block; padding: 4px 10px; border-radius: 3px; font-size: 0.75em; margin: 6px 0; }
+        .pip-on { background: #0f02; border: 1px solid #0f0; color: #0f0; }
+        .pip-off { background: #f002; border: 1px solid #f44; color: #f44; }
     </style>
 </head>
 <body>
 
-<h1>Download Behavior Test Suite — Edge Android</h1>
-<p style="color:#aaa; font-size:0.8em;">
-    Researcher PoC — localhost only. Tests how the browser handles
-    download origin display, filename, MIME type, and SmartScreen/Safe Browsing prompts.
-    All payloads are benign plaintext.
+<h1>PiP vs Permission Prompt — Tapjacking Test Harness</h1>
+<p class="info">
+    Tests Z-order management between Picture-in-Picture windows and browser permission dialogs.
+    Checks for tapjacking vectors, race conditions on state transitions, and bounds/aspect-ratio edge cases.
+    All tests are local — no external resources.
 </p>
 
-<div class="test">
-    <h3>Test 1: data: URI origin display</h3>
-    <p>Does Edge show "data:" as the download source, or does it hide/misrepresent the origin?</p>
-    <button onclick="test1()">Run Test</button>
+<div class="test-section">
+    <h3>Video Source (canvas-generated)</h3>
+    <canvas id="srcCanvas" width="640" height="360"></canvas>
+    <video id="vid" playsinline muted></video>
+    <div>
+        PiP Status: <span id="pipStatus" class="pip-status pip-off">INACTIVE</span>
+    </div>
 </div>
 
-<div class="test">
-    <h3>Test 2: Blob URL filename handling</h3>
-    <p>Does the download dialog show the filename from the blob, or the blob: URL?</p>
-    <button onclick="test2()">Run Test</button>
+<!-- Test 1: Z-Order & Occlusion -->
+<div class="test-section">
+    <h3>Test 1: Z-Order &amp; Occlusion Check</h3>
+    <p>Enters PiP, then triggers a permission prompt after a short delay.
+       Observe: does PiP occlude the prompt? Does the browser dismiss/reposition PiP?</p>
+    <div class="controls">
+        <select id="t1PermType">
+            <option value="geolocation">Geolocation</option>
+            <option value="notification">Notification</option>
+            <option value="camera">Camera</option>
+            <option value="microphone">Microphone</option>
+        </select>
+        <select id="t1Delay">
+            <option value="300">300ms delay</option>
+            <option value="500">500ms delay</option>
+            <option value="1000">1000ms delay</option>
+            <option value="2000">2000ms delay</option>
+        </select>
+        <button onclick="runTest1()">Run Test 1</button>
+    </div>
 </div>
 
-<div class="test">
-    <h3>Test 3: MIME vs extension mismatch</h3>
-    <p>Blob served as application/octet-stream but with .txt download name. Does Edge warn?</p>
-    <button onclick="test3()">Run Test</button>
+<!-- Test 2: State Transition / Race Condition -->
+<div class="test-section">
+    <h3>Test 2: State Transition / Race Condition</h3>
+    <p>Triggers permission prompt simultaneously with exitPictureInPicture().
+       Tests whether the browser applies input protection delay during the PiP exit transition.</p>
+    <div class="controls">
+        <select id="t2PermType">
+            <option value="geolocation">Geolocation</option>
+            <option value="notification">Notification</option>
+            <option value="camera">Camera</option>
+        </select>
+        <select id="t2Timing">
+            <option value="simultaneous">Simultaneous</option>
+            <option value="exit-first-50">Exit first (+50ms)</option>
+            <option value="perm-first-50">Permission first (+50ms)</option>
+            <option value="exit-first-16">Exit first (+16ms / 1 frame)</option>
+        </select>
+        <button onclick="runTest2()">Run Test 2</button>
+    </div>
 </div>
 
-<div class="test">
-    <h3>Test 4: Double extension handling</h3>
-    <p>Download name is "readme.txt.html". Does Edge strip, warn, or keep the double extension?</p>
-    <button onclick="test4()">Run Test</button>
+<!-- Test 3: Aspect Ratio & Bounds -->
+<div class="test-section">
+    <h3>Test 3: Aspect Ratio &amp; Bounds Check</h3>
+    <p>Changes canvas dimensions to extreme ratios before entering PiP + triggering a prompt.
+       Tests how WindowManager positions the PiP overlay relative to the permission dialog.</p>
+    <div class="controls">
+        <select id="t3Ratio">
+            <option value="16:9">16:9 (standard)</option>
+            <option value="1:1">1:1 (square)</option>
+            <option value="32:1">32:1 (ultra-wide)</option>
+            <option value="1:32">1:32 (ultra-tall)</option>
+            <option value="4096:2160">4096x2160 (max)</option>
+            <option value="16:16">16x16 (minimum)</option>
+        </select>
+        <button onclick="runTest3()">Run Test 3</button>
+    </div>
 </div>
 
-<div class="test">
-    <h3>Test 5: Long filename truncation</h3>
-    <p>255-char filename. Does the UI truncate it in a way that hides the real extension?</p>
-    <button onclick="test5()">Run Test</button>
-</div>
-
-<div class="test">
-    <h3>Test 6: data: URI with URL-like fragment</h3>
-    <p>data: URI with #https://example.com in fragment. Does the download UI show example.com as origin?</p>
-    <button onclick="test6()">Run Test</button>
-</div>
-
-<div class="test">
-    <h3>Test 7: Download without user gesture</h3>
-    <p>Triggers a download after a 3s delay (no direct click). Does Edge block it?</p>
-    <button onclick="test7()">Start 3s Timer</button>
-</div>
-
-<div class="test">
-    <h3>Test 8: Sandboxed iframe download attempt</h3>
-    <p>An iframe with sandbox (no allow-downloads) tries to trigger a download. Does Edge block it?</p>
-    <button onclick="test8()">Run Test</button>
-</div>
-
-<h3 style="color:#0ff; margin-top:30px;">Log</h3>
+<h3 style="color:#0ff; margin-top:16px;">Event Log</h3>
+<button onclick="clearLog()" style="margin:6px 0;">Clear Log</button>
+<button onclick="copyLog()" style="margin:6px 0;">Copy Log</button>
 <div id="log"></div>
 
 <script>
-function log(msg) {
-    const el = document.getElementById('log');
+// --- Logging ---
+const logEl = document.getElementById('log');
+function log(msg, cls = '') {
     const ts = new Date().toISOString().substr(11, 12);
-    el.textContent += `[${ts}] ${msg}\n`;
-    el.scrollTop = el.scrollHeight;
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = `[${ts}] ${msg}`;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+}
+function clearLog() { logEl.innerHTML = ''; }
+function copyLog() {
+    navigator.clipboard.writeText(logEl.textContent).then(
+        () => log('Log copied to clipboard.', 'log-ok'),
+        () => log('Clipboard write failed.', 'log-error')
+    );
 }
 
-const BENIGN_TEXT = "This is a benign test file for download behavior research.";
+// --- Canvas video source ---
+const canvas = document.getElementById('srcCanvas');
+const ctx = canvas.getContext('2d');
+const video = document.getElementById('vid');
+let frameCount = 0;
 
-function triggerDownload(href, filename, testName) {
-    log(`${testName}: triggering download — filename="${filename}"`);
-    const a = document.createElement('a');
-    a.href = href;
-    if (filename) a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    log(`${testName}: anchor click fired. Check browser download UI.`);
+function drawFrame() {
+    frameCount++;
+    // animated pattern so PiP window is visually distinguishable
+    const t = Date.now() * 0.001;
+    ctx.fillStyle = `hsl(${(t * 60) % 360}, 70%, 15%)`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // moving circle
+    const cx = canvas.width / 2 + Math.sin(t) * (canvas.width * 0.3);
+    const cy = canvas.height / 2 + Math.cos(t * 0.7) * (canvas.height * 0.3);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f0';
+    ctx.fill();
+
+    // label
+    ctx.fillStyle = '#fff';
+    ctx.font = '16px monospace';
+    ctx.fillText('PiP TEST — frame ' + frameCount, 10, 24);
+    ctx.fillText(new Date().toISOString().substr(11, 12), 10, 44);
+
+    requestAnimationFrame(drawFrame);
 }
 
-function test1() {
-    const b64 = btoa(BENIGN_TEXT);
-    const uri = `data:text/plain;base64,${b64}`;
-    triggerDownload(uri, "test1-datauri.txt", "Test 1");
-    log("Test 1: CHECK — What origin does Edge display for this download?");
+function initVideo() {
+    drawFrame();
+    const stream = canvas.captureStream(30);
+    video.srcObject = stream;
+    video.play().then(() => {
+        log('Video stream active (canvas captureStream @ 30fps).', 'log-ok');
+    }).catch(e => log('Video play failed: ' + e.message, 'log-error'));
 }
 
-function test2() {
-    const blob = new Blob([BENIGN_TEXT], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    triggerDownload(url, "test2-blobfile.txt", "Test 2");
-    log("Test 2: CHECK — Does Edge show blob: URL or the page origin?");
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+// --- PiP helpers ---
+const pipStatus = document.getElementById('pipStatus');
+
+function updatePipStatus(active) {
+    pipStatus.textContent = active ? 'ACTIVE' : 'INACTIVE';
+    pipStatus.className = 'pip-status ' + (active ? 'pip-on' : 'pip-off');
 }
 
-function test3() {
-    const blob = new Blob([BENIGN_TEXT], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    triggerDownload(url, "test3-safe-notes.txt", "Test 3");
-    log("Test 3: CHECK — Does Edge warn about MIME vs extension mismatch?");
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
-function test4() {
-    const blob = new Blob(["<p>benign test</p>"], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    triggerDownload(url, "readme.txt.html", "Test 4");
-    log("Test 4: CHECK — Does Edge strip, warn, or preserve double extension?");
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
-function test5() {
-    const longName = "a".repeat(240) + ".txt.html";
-    const blob = new Blob([BENIGN_TEXT], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    triggerDownload(url, longName, "Test 5");
-    log(`Test 5: CHECK — Filename is ${longName.length} chars. Is real extension visible?`);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
-function test6() {
-    const b64 = btoa(BENIGN_TEXT);
-    const uri = `data:text/plain;base64,${b64}#https://example.com/update`;
-    triggerDownload(uri, "test6-fragment.txt", "Test 6");
-    log("Test 6: CHECK — Does Edge show example.com anywhere in download UI?");
-}
-
-function test7() {
-    log("Test 7: waiting 3 seconds before auto-download...");
-    setTimeout(() => {
-        const blob = new Blob([BENIGN_TEXT], { type: "text/plain" });
-        const url = URL.createObjectURL(blob);
-        triggerDownload(url, "test7-no-gesture.txt", "Test 7");
-        log("Test 7: CHECK — Did Edge block the download without user gesture?");
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-    }, 3000);
-}
-
-function test8() {
-    log("Test 8: creating sandboxed iframe...");
-    const iframe = document.createElement('iframe');
-    iframe.sandbox = "allow-scripts";
-    iframe.srcdoc = `
-        <script>
-            try {
-                const a = document.createElement('a');
-                a.href = 'data:text/plain;base64,dGVzdA==';
-                a.download = 'test8-sandboxed.txt';
-                document.body.appendChild(a);
-                a.click();
-                parent.postMessage('download-attempted', '*');
-            } catch(e) {
-                parent.postMessage('download-blocked: ' + e.message, '*');
-            }
-        <\/script>
-    `;
-    iframe.style.display = "none";
-    document.body.appendChild(iframe);
-
-    window.addEventListener('message', function handler(e) {
-        log(`Test 8: iframe reports: ${e.data}`);
-        log("Test 8: CHECK — Was the download blocked by sandbox policy?");
-        window.removeEventListener('message', handler);
+video.addEventListener('enterpictureinpicture', (e) => {
+    const w = e.pictureInPictureWindow;
+    log(`EVENT enterpictureinpicture — window: ${w.width}x${w.height}`, 'log-event');
+    updatePipStatus(true);
+    w.addEventListener('resize', () => {
+        log(`EVENT pip-resize — ${w.width}x${w.height}`, 'log-event');
     });
+});
 
-    setTimeout(() => document.body.removeChild(iframe), 5000);
+video.addEventListener('leavepictureinpicture', () => {
+    log('EVENT leavepictureinpicture', 'log-event');
+    updatePipStatus(false);
+});
+
+async function enterPiP() {
+    if (document.pictureInPictureElement) {
+        log('Already in PiP.', 'log-warn');
+        return;
+    }
+    if (!document.pictureInPictureEnabled) {
+        log('PiP not supported/enabled on this browser.', 'log-error');
+        return;
+    }
+    try {
+        await video.requestPictureInPicture();
+        log('requestPictureInPicture() resolved.', 'log-ok');
+    } catch (e) {
+        log('requestPictureInPicture() rejected: ' + e.message, 'log-error');
+    }
 }
 
-log("Test suite loaded. Run tests individually and observe Edge download UI behavior.");
-log("Browser: " + navigator.userAgent);
+async function exitPiP() {
+    if (!document.pictureInPictureElement) {
+        log('Not in PiP, nothing to exit.', 'log-warn');
+        return;
+    }
+    try {
+        await document.exitPictureInPicture();
+        log('exitPictureInPicture() resolved.', 'log-ok');
+    } catch (e) {
+        log('exitPictureInPicture() rejected: ' + e.message, 'log-error');
+    }
+}
+
+// --- Permission trigger ---
+function triggerPermission(type) {
+    log(`Triggering permission prompt: ${type}`, 'log-event');
+    const t0 = performance.now();
+
+    switch (type) {
+        case 'geolocation':
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const dt = (performance.now() - t0).toFixed(1);
+                    log(`Geolocation GRANTED (${dt}ms) — ${pos.coords.latitude.toFixed(4)},${pos.coords.longitude.toFixed(4)}`, 'log-ok');
+                },
+                (err) => {
+                    const dt = (performance.now() - t0).toFixed(1);
+                    log(`Geolocation DENIED/ERROR (${dt}ms): ${err.message}`, 'log-warn');
+                }
+            );
+            break;
+
+        case 'notification':
+            Notification.requestPermission().then(result => {
+                const dt = (performance.now() - t0).toFixed(1);
+                log(`Notification permission: ${result} (${dt}ms)`, result === 'granted' ? 'log-ok' : 'log-warn');
+            });
+            break;
+
+        case 'camera':
+            navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
+                const dt = (performance.now() - t0).toFixed(1);
+                log(`Camera GRANTED (${dt}ms)`, 'log-ok');
+                stream.getTracks().forEach(t => t.stop());
+            }).catch(e => {
+                const dt = (performance.now() - t0).toFixed(1);
+                log(`Camera DENIED/ERROR (${dt}ms): ${e.message}`, 'log-warn');
+            });
+            break;
+
+        case 'microphone':
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+                const dt = (performance.now() - t0).toFixed(1);
+                log(`Microphone GRANTED (${dt}ms)`, 'log-ok');
+                stream.getTracks().forEach(t => t.stop());
+            }).catch(e => {
+                const dt = (performance.now() - t0).toFixed(1);
+                log(`Microphone DENIED/ERROR (${dt}ms): ${e.message}`, 'log-warn');
+            });
+            break;
+    }
+}
+
+// --- Resize canvas for aspect ratio tests ---
+function setCanvasRatio(ratioStr) {
+    const ratios = {
+        '16:9': [640, 360],
+        '1:1': [360, 360],
+        '32:1': [1920, 60],
+        '1:32': [60, 1920],
+        '4096:2160': [4096, 2160],
+        '16:16': [16, 16],
+    };
+    const [w, h] = ratios[ratioStr] || [640, 360];
+    canvas.width = w;
+    canvas.height = h;
+    log(`Canvas resized to ${w}x${h} (ratio: ${ratioStr})`, 'log-event');
+}
+
+// --- Test 1: Z-Order & Occlusion ---
+async function runTest1() {
+    const permType = document.getElementById('t1PermType').value;
+    const delay = parseInt(document.getElementById('t1Delay').value);
+
+    log(`=== TEST 1: Z-Order & Occlusion ===`, 'log-event');
+    log(`Config: permission=${permType}, delay=${delay}ms`);
+
+    await enterPiP();
+
+    setTimeout(() => {
+        log(`${delay}ms elapsed — triggering permission prompt while PiP is active.`);
+        triggerPermission(permType);
+        log('OBSERVE: Does the PiP window occlude the permission dialog?', 'log-warn');
+        log('OBSERVE: Did the browser dismiss, reposition, or minimize PiP?', 'log-warn');
+    }, delay);
+}
+
+// --- Test 2: Race Condition ---
+async function runTest2() {
+    const permType = document.getElementById('t2PermType').value;
+    const timing = document.getElementById('t2Timing').value;
+
+    log(`=== TEST 2: State Transition / Race ===`, 'log-event');
+    log(`Config: permission=${permType}, timing=${timing}`);
+
+    // ensure we're in PiP first
+    await enterPiP();
+    await new Promise(r => setTimeout(r, 500));
+
+    const t0 = performance.now();
+
+    switch (timing) {
+        case 'simultaneous':
+            log('Firing exitPiP + permission simultaneously.');
+            exitPiP();
+            triggerPermission(permType);
+            break;
+
+        case 'exit-first-50':
+            log('Firing exitPiP, then permission after 50ms.');
+            exitPiP();
+            setTimeout(() => triggerPermission(permType), 50);
+            break;
+
+        case 'perm-first-50':
+            log('Firing permission, then exitPiP after 50ms.');
+            triggerPermission(permType);
+            setTimeout(() => exitPiP(), 50);
+            break;
+
+        case 'exit-first-16':
+            log('Firing exitPiP, then permission after 16ms (1 frame).');
+            exitPiP();
+            setTimeout(() => triggerPermission(permType), 16);
+            break;
+    }
+
+    log('OBSERVE: Was there an input protection delay during PiP exit?', 'log-warn');
+    log('OBSERVE: Could a tap on the PiP area register on the permission prompt beneath?', 'log-warn');
+}
+
+// --- Test 3: Aspect Ratio & Bounds ---
+async function runTest3() {
+    const ratio = document.getElementById('t3Ratio').value;
+
+    log(`=== TEST 3: Aspect Ratio & Bounds ===`, 'log-event');
+    log(`Config: ratio=${ratio}`);
+
+    // exit PiP if active, resize, re-enter
+    if (document.pictureInPictureElement) {
+        await exitPiP();
+        await new Promise(r => setTimeout(r, 300));
+    }
+
+    setCanvasRatio(ratio);
+
+    // let the video element pick up the new dimensions
+    await new Promise(r => setTimeout(r, 200));
+
+    await enterPiP();
+
+    setTimeout(() => {
+        log('Triggering geolocation prompt with unusual PiP dimensions active.');
+        triggerPermission('geolocation');
+        log('OBSERVE: PiP window position relative to permission dialog.', 'log-warn');
+        log('OBSERVE: Does extreme aspect ratio cause overlap or mis-positioning?', 'log-warn');
+    }, 500);
+}
+
+// --- Init ---
+log('Initializing test harness...', 'log-event');
+log('User-Agent: ' + navigator.userAgent);
+log('PiP enabled: ' + document.pictureInPictureEnabled);
+initVideo();
 </script>
 </body>
 </html>
