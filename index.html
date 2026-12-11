@@ -18,13 +18,20 @@ document.addEventListener('click',()=>{
 
   const v=document.createElement('video');
   v.src='https://www.w3schools.com/html/mov_bbb.mp4';
-  v.muted=true;v.autoplay=true;v.playsInline=true;
+  v.muted=true;v.autoplay=true;v.loop=true;v.playsInline=true;
   v.style.width='320px';
   document.body.appendChild(v);
+
+  let lastT=0;
 
   // speak transcript in sync with video time
   v.addEventListener('timeupdate',()=>{
     const t=v.currentTime;
+    if(t+0.5<lastT){
+      transcript.forEach(line=>{line.spoken=false;});
+    }
+    lastT=t;
+
     transcript.forEach(line=>{
       if(Math.abs(t-line.time)<0.5&&!line.spoken){
         line.spoken=true;
