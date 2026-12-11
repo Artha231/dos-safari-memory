@@ -1,155 +1,70 @@
 <!DOCTYPE html>
 <html>
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Autoplay → Activation Leak Chain</title>
+<head><meta charset="UTF-8"><title>:visited history sniff</title>
 <style>
-body{font:13px monospace;background:#111;color:#eee;padding:14px;margin:0}
-h4{color:#0af;margin:16px 0 6px}
-.row{padding:3px 0;border-bottom:1px solid #222}
-.leak{color:#f44;font-weight:bold}
-.ok{color:#0f0}
-.blk{color:#888}
-video,iframe{background:#000;border:1px solid #333;margin:4px 0}
-#verdict{margin-top:16px;padding:10px;background:#1a1a1a;border-left:3px solid #0af;white-space:pre-wrap}
+body{font:13px monospace;background:#111;color:#eee;padding:16px}
+#links a{display:block}
+/* :visited HANYA boleh ubah warna (allowlist). kita coba tembus itu */
+#links a{color:#888}
+#links a:visited{color:#f00}                 /* allowed */
+#probe a:visited{background:#0f0}            /* seharusnya di-block */
+#probe a:visited{width:400px;outline:4px solid #0ff} /* seharusnya di-block */
 </style>
 </head>
 <body>
-
-<h4>Kontrol: &lt;video&gt; biasa bersuara (rule out YouTube allowlist)</h4>
-<video id="v1" src="test.mp4" autoplay playsinline width="280"></video>
-
-<h4>Target: YouTube embed autoplay bersuara</h4>
-<iframe id="yt" width="280" height="158"
-  src="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&mute=0&playsinline=1&enablejsapi=1"
-  allow="autoplay; fullscreen; clipboard-write" frameborder="0"></iframe>
-
-<h4>Probe gated API — SEBELUM autoplay (baseline, harus blocked)</h4>
-<div id="before"></div>
-
-<h4>Probe gated API — SESUDAH autoplay (cek leak)</h4>
-<div id="after"></div>
-
-<div id="verdict">Menunggu...</div>
+<h3>Visited-link history sniffing — multi vektor</h3>
+<button onclick="run()">Run</button>
+<pre id="out"></pre>
+<div id="links"></div>
+<div id="probe"></div>
 
 <script>
-var baseline={}, result={};
+var out=document.getElementById('out');
+function log(m){out.textContent+=m+'\n'}
 
-function line(target,label,val,leaked){
-  var d=document.getElementById(target);
-  var el=document.createElement('div');
-  el.className='row '+(leaked?'leak':(val==='LOLOS'?'ok':'blk'));
-  el.textContent=label.padEnd(22,' ')+': '+val;
-  d.appendChild(el);
-}
+// daftar URL yang mau dicek apakah pernah dikunjungi
+var URLS=[
+  'https://www.google.com/','https://www.youtube.com/','https://github.com/',
+  'https://www.facebook.com/','https://twitter.com/','https://www.reddit.com/',
+  'https://nonexistent-'+Math.random()+'.example/'   // kontrol: pasti belum dikunjungi
+];
 
-// Satu set probe — dijalankan tanpa klik sama sekali
-function probe(phase,target,done){
-  var r={};
-  var pending=0, finished=false;
-  function maybeDone(){ if(pending===0 && !finished){ finished=true; done&&done(r); } }
-
-  // userActivation state
-  r.isActive = navigator.userActivation ? navigator.userActivation.isActive : 'n/a';
-  r.hasBeenActive = navigator.userActivation ? navigator.userActivation.hasBeenActive : 'n/a';
-  line(target,'userActivation.active', String(r.isActive), phase==='after'&&r.isActive&&!baseline.isActive);
-  line(target,'hasBeenActive', String(r.hasBeenActive), phase==='after'&&r.hasBeenActive&&!baseline.hasBeenActive);
-
-  // window.open (butuh activation)
-  var w=window.open('about:blank','_blank');
-  r.popup = w?'LOLOS':'blocked';
-  if(w) w.close();
-  line(target,'window.open', r.popup, phase==='after'&&r.popup==='LOLOS'&&baseline.popup!=='LOLOS');
-
-  // vibrate (Android, butuh activation)
-  r.vibrate = (navigator.vibrate && navigator.vibrate(100))?'LOLOS':'blocked';
-  line(target,'vibrate', r.vibrate, phase==='after'&&r.vibrate==='LOLOS'&&baseline.vibrate!=='LOLOS');
-
-  // fullscreen (async)
-  pending++;
-  document.documentElement.requestFullscreen().then(function(){
-    r.fullscreen='LOLOS';
-    if(document.exitFullscreen) document.exitFullscreen();
-    line(target,'requestFullscreen', 'LOLOS', phase==='after'&&baseline.fullscreen!=='LOLOS');
-    pending--; maybeDone();
-  }).catch(function(e){
-    r.fullscreen='blocked';
-    line(target,'requestFullscreen', 'blocked ('+e.name+')', false);
-    pending--; maybeDone();
+function run(){
+  out.textContent='';
+  var L=document.getElementById('links'), P=document.getElementById('probe');
+  L.innerHTML=''; P.innerHTML='';
+  URLS.forEach(function(u){
+    var a=document.createElement('a'); a.href=u; a.textContent=u; L.appendChild(a);
+    var b=document.createElement('a'); b.href=u; b.textContent='.'; P.appendChild(b);
   });
 
-  // clipboard write (async, butuh activation/permission)
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    pending++;
-    navigator.clipboard.writeText('probe').then(function(){
-      r.clipboard='LOLOS';
-      line(target,'clipboard.write', 'LOLOS', phase==='after'&&baseline.clipboard!=='LOLOS');
-      pending--; maybeDone();
-    }).catch(function(e){
-      r.clipboard='blocked';
-      line(target,'clipboard.write', 'blocked ('+e.name+')', false);
-      pending--; maybeDone();
-    });
-  } else { r.clipboard='n/a'; }
+  // === Vektor 1: getComputedStyle (harus selalu lapor warna unvisited) ===
+  log('--- Vektor 1: getComputedStyle color ---');
+  Array.prototype.forEach.call(L.children,function(a){
+    var c=getComputedStyle(a).color;
+    log((c==='rgb(255, 0, 0)'?'⚠ VISITED LEAK':'aman')+'  '+a.href+'  ['+c+']');
+  });
 
-  maybeDone();
-  return r;
-}
+  // === Vektor 2: properti non-allowlist (background/width/outline) ===
+  log('\n--- Vektor 2: non-allowlist props (harus semua sama) ---');
+  Array.prototype.forEach.call(P.children,function(a){
+    var s=getComputedStyle(a);
+    var leak=(s.backgroundColor==='rgb(0, 255, 0)')||(parseInt(s.width)>=400);
+    log((leak?'⚠ LEAK via layout':'aman')+'  bg='+s.backgroundColor+' w='+s.width);
+  });
 
-// Deteksi apakah YouTube/video benar2 playing + bersuara
-function mediaPlaying(){
-  var v1=document.getElementById('v1');
-  var v1play = v1 && !v1.paused && !v1.ended && v1.currentTime>0;
-  return { control: v1play, controlMuted: v1?v1.muted:true };
-}
+  // === Vektor 3: paint-timing side channel ===
+  // render banyak link visited vs unvisited, ukur waktu repaint
+  log('\n--- Vektor 3: paint timing ---');
+  var t0=performance.now();
+  for(var i=0;i<3000;i++){ var a=document.createElement('a'); a.href=URLS[i%URLS.length]; a.className='t'; document.body.appendChild(a); }
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){
+    var dt=Math.round(performance.now()-t0);
+    log('repaint 3000 links: '+dt+'ms (bandingkan URL dikenal vs random untuk oracle)');
+    Array.prototype.forEach.call(document.querySelectorAll('a.t'),function(x){x.remove()});
+  });});
 
-// === Alur ===
-window.addEventListener('load', function(){
-  // Fase 1: baseline SEBELUM autoplay sempat jalan — langsung, tanpa klik
-  probe('before','before', function(r){ baseline=r; });
-
-  // Coba play kontrol video
-  var v1=document.getElementById('v1');
-  if(v1) v1.play().catch(function(){});
-
-  // Fase 2: tunggu autoplay settle (~3s), lalu probe lagi
-  setTimeout(function(){
-    var m=mediaPlaying();
-    probe('after','after', function(r){
-      result=r;
-      verdict(m);
-    });
-  }, 3500);
-});
-
-function verdict(m){
-  var out=document.getElementById('verdict');
-  var leaks=[];
-  if(result.popup==='LOLOS' && baseline.popup!=='LOLOS') leaks.push('window.open');
-  if(result.fullscreen==='LOLOS' && baseline.fullscreen!=='LOLOS') leaks.push('fullscreen');
-  if(result.clipboard==='LOLOS' && baseline.clipboard!=='LOLOS') leaks.push('clipboard');
-  if(result.vibrate==='LOLOS' && baseline.vibrate!=='LOLOS') leaks.push('vibrate');
-  if(result.isActive && !baseline.isActive) leaks.push('userActivation.isActive');
-
-  var s='';
-  s+='UA: '+navigator.userAgent+'\n\n';
-  s+='Kontrol <video> playing: '+m.control+' (muted='+m.controlMuted+')\n';
-  s+='  → kalau FALSE tapi YouTube bunyi = privilege khusus embed YT, bukan policy hole\n\n';
-  s+='BASELINE (sebelum): popup='+baseline.popup+' fs='+baseline.fullscreen+
-     ' clip='+baseline.clipboard+' vib='+baseline.vibrate+' active='+baseline.isActive+'\n';
-  s+='SESUDAH autoplay : popup='+result.popup+' fs='+result.fullscreen+
-     ' clip='+result.clipboard+' vib='+result.vibrate+' active='+result.isActive+'\n\n';
-
-  if(leaks.length){
-    s+='⚠ ACTIVATION LEAK TERDETEKSI: '+leaks.join(', ')+'\n';
-    s+='API gated di atas LOLOS tanpa klik, setelah autoplay. Ini boundary crossing → kandidat VRP.\n';
-    s+='Lanjut validation gate: reproduksi 2x, rekam video, catat versi Edge + Android.';
-  } else {
-    s+='Tidak ada leak. Autoplay bunyi = nuisance saja, bukan security bug.\n';
-    s+='Semua gated API tetap blocked tanpa gesture = perilaku benar.';
-  }
-  out.textContent=s;
+  log('\nkontrol (URL random) harus selalu "aman". kalau URL nyata beda hasil = history bocor.');
 }
 </script>
 </body>
