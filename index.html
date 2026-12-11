@@ -1,39 +1,42 @@
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
-<button onclick="run()">Request notification + play</button><pre id="o"></pre>
+<p>Tap to start</p><pre id="o"></pre>
 <script>
 const o=document.getElementById('o');
-async function run(){
-  const perm=await Notification.requestPermission();
-  o.textContent+='notification: '+perm+'\n';
 
-  const ctx=new AudioContext();
-  await ctx.resume();
+document.addEventListener('click',()=>{
+  speechSynthesis.getVoices();
 
-  // muted video
+  // simulate subtitle/transcript dari video
+  const transcript=[
+    {time:0,text:'Welcome to this presentation about web security.'},
+    {time:3,text:'Today we will discuss autoplay policies and their limitations.'},
+    {time:7,text:'Browsers restrict unmuted autoplay to prevent unwanted audio.'},
+    {time:11,text:'But there are several ways to produce audio without triggering these policies.'},
+    {time:16,text:'Speech synthesis is one method that bypasses media autoplay entirely.'},
+  ];
+
   const v=document.createElement('video');
   v.src='https://www.w3schools.com/html/mov_bbb.mp4';
-  v.muted=true;v.autoplay=true;v.playsInline=true;v.style.width='320px';
+  v.muted=true;v.autoplay=true;v.playsInline=true;
+  v.style.width='320px';
   document.body.appendChild(v);
 
-  // Web Audio generates tone — policy allows because AudioContext was
-  // resumed with user gesture, even though video is muted
-  const osc=ctx.createOscillator();
-  const gainNode=ctx.createGain();
-  gainNode.gain.value=0.3;
-  osc.connect(gainNode);
-  gainNode.connect(ctx.destination);
-  osc.frequency.value=440;
-  osc.start();
+  // speak transcript in sync with video time
+  v.addEventListener('timeupdate',()=>{
+    const t=v.currentTime;
+    transcript.forEach(line=>{
+      if(Math.abs(t-line.time)<0.5&&!line.spoken){
+        line.spoken=true;
+        const u=new SpeechSynthesisUtterance(line.text);
+        u.rate=1.0;u.lang='en-US';
+        speechSynthesis.speak(u);
+        o.textContent+='['+t.toFixed(1)+'s] speaking: '+line.text+'\n';
+      }
+    });
+  });
 
-  // modulate tone based on video frame = pseudo-audio-track
-  // in real exploit: use pre-encoded audio buffer synced to video
-  const analyser=ctx.createAnalyser();
-  gainNode.connect(analyser);
-
-  o.textContent+='video muted + Web Audio tone playing simultaneously\n';
-  o.textContent+='browser: video=muted(ok) + AudioContext=resumed-by-gesture(ok)\n';
-  o.textContent+='user: sees video + hears audio = autoplay policy bypassed\n';
-
-  // stop after 10s
-  setTimeout(()=>{osc.stop();o.textContent+='stopped\n'},10000);
+  o.textContent+='video muted. speech reads "subtitles" aloud.\n';
+  o.textContent+='user hears audio. browser thinks video is muted.\n';
+},{once:true});
+</script></body></html>
