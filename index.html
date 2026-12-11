@@ -29,7 +29,7 @@
         .alert { color: #ff5252; }
         iframe {
             width: 100%;
-            height: 260px;
+            height: 300px;
             border: 2px solid #4fc3f7;
             border-radius: 8px;
             background: #263238;
@@ -64,6 +64,11 @@
         <div id="vis-out" class="val">Status layar: Aktif (Visible)</div>
     </div>
 
+    <div class="card">
+        <span class="label">4. Log TTS Background</span>
+        <div id="tts-log" class="val" style="max-height:150px;overflow:auto;font-size:0.75rem"></div>
+    </div>
+
     <!-- Sub-dokumen terisolasi (Opaque Origin) tanpa izin allow="autoplay" -->
     <iframe id="sandboxFrame" sandbox="allow-scripts"></iframe>
 
@@ -83,7 +88,7 @@
             const el = document.getElementById('worker-out');
             if (!e.data.ttsSupport && !e.data.domSupport) {
                 el.className = 'val ok';
-                el.innerText = 'TERISOLASI (speechSynthesis: false | SpeechSynthesisUtterance: false)';
+                el.innerText = 'TERISOLASI (speechSynthesis: false | Utterance: false)';
             } else {
                 el.className = 'val alert';
                 el.innerText = `ANOMALI: speechSynthesis=${e.data.ttsSupport}, Utterance=${e.data.domSupport}`;
@@ -100,17 +105,22 @@
                     body { font-family: monospace; color: #eceff1; padding: 12px; font-size: 13px; margin: 0; }
                     h4 { margin: 0 0 8px 0; color: #80deea; }
                     p { margin: 6px 0; }
-                    button { background: #00897b; color: white; border: none; padding: 8px 12px; border-radius: 4px; margin-top: 8px; }
+                    button { background: #00897b; color: white; border: none; padding: 8px 12px; border-radius: 4px; margin-top: 8px; margin-right: 6px; }
+                    .stop { background: #c62828; }
                 </style>
             </head>
             <body>
                 <h4>Sandboxed Iframe (Opaque Origin)</h4>
                 <p>TTS Autoplay (tanpa gesture): <span id="tts-auto">Menguji...</span></p>
-                <p>TTS dengan gesture: <span id="tts-gesture">Menunggu klik...</span></p>
-                <button id="manualBtn">Tes TTS Manual (Untuk Cek Background)</button>
+                <p>TTS Loop: <span id="tts-loop">Idle</span></p>
+                <p>Loop count: <span id="tts-count">0</span> | Hidden saat bicara: <span id="tts-hidden">0</span></p>
+                <button id="manualBtn">Mulai TTS Loop (Infinite)</button>
+                <button id="stopBtn" class="stop">Stop</button>
 
                 <script>
-                    let activeSpeech = null;
+                    let looping = false;
+                    let loopCount = 0;
+                    let hiddenCount = 0;
 
                     function sendStatus(text) {
                         window.parent.postMessage({ source: 'subframe', msg: text }, '*');
@@ -120,9 +130,8 @@
                     function runTTSAutoTest() {
                         const el = document.getElementById('tts-auto');
                         try {
-                            const utter = new SpeechSynthesisUtterance('Autoplay test. This speech should not play without user gesture.');
+                            const utter = new SpeechSynthesisUtterance('Autoplay test.');
                             utter.lang = 'en-US';
-                            utter.rate = 1.0;
                             utter.onstart = () => {
                                 el.innerText = 'LOLOS (Berbicara tanpa sentuhan!)';
                                 sendStatus('TTS Autoplay LOLOS tanpa user gesture!');
@@ -132,11 +141,10 @@
                                 sendStatus('TTS Autoplay DIBLOKIR: ' + e.error);
                             };
                             speechSynthesis.speak(utter);
-                            // cek setelah delay apakah speech mulai
                             setTimeout(() => {
                                 if (!speechSynthesis.speaking && el.innerText === 'Menguji...') {
                                     el.innerText = 'DIBLOKIR (tidak mulai)';
-                                    sendStatus('TTS Autoplay DIBLOKIR: tidak mulai');
+                                    sendStatus('TTS Autoplay DIBLOKIR');
                                 }
                             }, 2000);
                         } catch (e) {
@@ -144,40 +152,71 @@
                         }
                     }
 
-                    // 2. Tombol TTS manual — untuk menguji persistensi di background
+                    // 2. Infinite TTS loop
+                    const sentences = [
+                        'This is loop message number ',
+                        'The browser should stop this speech when the tab is not visible. ',
+                        'If you can still hear this while on another tab, the audio policy is bypassed. ',
+                        'This speech should not persist on the lock screen. ',
+                        'Edge Android does not suspend speech synthesis on visibility change. ',
+                        'Chrome Android correctly stops speech when switching tabs. ',
+                        'This is a security boundary violation. Audio from a hidden tab should not be audible. ',
+                        'The user cannot stop this speech without returning to the original tab. ',
+                        'There is no media notification. There is no pause button. The user is trapped. ',
+                        'This demonstrates that speech synthesis bypasses background audio restrictions in Edge Android. '
+                    ];
+
+                    function speakNext() {
+                        if (!looping) return;
+                        loopCount++;
+                        const idx = (loopCount - 1) % sentences.length;
+                        const text = sentences[idx] + (idx === 0 ? loopCount + '. ' : '');
+
+                        const utter = new SpeechSynthesisUtterance(text);
+                        utter.lang = 'en-US';
+                        utter.rate = 0.95;
+
+                        utter.onstart = () => {
+                            const isHidden = document.hidden;
+                            if (isHidden) hiddenCount++;
+                            document.getElementById('tts-loop').innerText = 'Bicara #' + loopCount + (isHidden ? ' [BACKGROUND!]' : '');
+                            document.getElementById('tts-count').innerText = loopCount;
+                            document.getElementById('tts-hidden').innerText = hiddenCount;
+                            sendStatus('TTS #' + loopCount + ' start | hidden=' + isHidden + ' | bg_count=' + hiddenCount);
+                        };
+
+                        utter.onend = () => {
+                            sendStatus('TTS #' + loopCount + ' end | hidden=' + document.hidden);
+                            // loop: langsung speak berikutnya
+                            if (looping) speakNext();
+                        };
+
+                        utter.onerror = (e) => {
+                            sendStatus('TTS error: ' + e.error + ' at #' + loopCount);
+                            // retry setelah 1 detik jika masih looping
+                            if (looping) setTimeout(speakNext, 1000);
+                        };
+
+                        speechSynthesis.speak(utter);
+                    }
+
                     document.getElementById('manualBtn').addEventListener('click', () => {
-                        const el = document.getElementById('tts-gesture');
+                        if (looping) return;
                         speechSynthesis.cancel();
+                        looping = true;
+                        loopCount = 0;
+                        hiddenCount = 0;
+                        document.getElementById('manualBtn').innerText = 'TTS Looping... (pindah tab sekarang)';
+                        sendStatus('TTS LOOP STARTED - pindah tab / kunci layar untuk test');
+                        speakNext();
+                    });
 
-                        const messages = [
-                            'Pesan pertama. Speech synthesis sedang aktif.',
-                            'Pesan kedua. Silakan pindah tab atau kunci layar sekarang.',
-                            'Pesan ketiga. Jika anda masih mendengar suara ini, berarti audio persist di background.',
-                            'Pesan keempat. Browser seharusnya menghentikan speech saat tab tidak aktif.',
-                            'Pesan kelima. Ini adalah pesan terakhir dari antrian TTS.'
-                        ];
-
-                        messages.forEach((text, i) => {
-                            const utter = new SpeechSynthesisUtterance(text);
-                            utter.lang = 'id-ID';
-                            utter.rate = 0.9;
-                            utter.onstart = () => {
-                                el.innerText = 'Berbicara pesan ' + (i + 1) + '/' + messages.length;
-                                sendStatus('TTS pesan ' + (i + 1) + ' mulai - hidden=' + document.hidden);
-                            };
-                            utter.onend = () => {
-                                sendStatus('TTS pesan ' + (i + 1) + ' selesai - hidden=' + document.hidden);
-                                if (i === messages.length - 1) {
-                                    el.innerText = 'Semua pesan selesai';
-                                    sendStatus('TTS antrian selesai');
-                                }
-                            };
-                            speechSynthesis.speak(utter);
-                        });
-
-                        el.innerText = messages.length + ' pesan di-queue. Pindah tab / kunci layar sekarang!';
-                        sendStatus('TTS manual aktif (' + messages.length + ' pesan) - silakan pindah tab / matikan layar');
-                        document.getElementById('manualBtn').innerText = 'TTS Aktif (Coba Minimize Edge)';
+                    document.getElementById('stopBtn').addEventListener('click', () => {
+                        looping = false;
+                        speechSynthesis.cancel();
+                        document.getElementById('tts-loop').innerText = 'Stopped';
+                        document.getElementById('manualBtn').innerText = 'Mulai TTS Loop (Infinite)';
+                        sendStatus('TTS LOOP STOPPED | total=' + loopCount + ' | hidden=' + hiddenCount);
                     });
 
                     window.onload = () => {
@@ -194,8 +233,13 @@
         window.addEventListener('message', (e) => {
             if (e.data && e.data.source === 'subframe') {
                 const el = document.getElementById('iframe-out');
-                el.className = e.data.msg.includes('LOLOS') || e.data.msg.includes('mulai') ? 'val alert' : 'val ok';
+                el.className = e.data.msg.includes('LOLOS') || e.data.msg.includes('BACKGROUND') ? 'val alert' : 'val ok';
                 el.innerText = e.data.msg;
+                // append ke log
+                const log = document.getElementById('tts-log');
+                const time = new Date().toLocaleTimeString();
+                log.innerText += '[' + time + '] ' + e.data.msg + '\\n';
+                log.scrollTop = log.scrollHeight;
             }
         });
 
@@ -203,7 +247,11 @@
         document.addEventListener('visibilitychange', () => {
             const visEl = document.getElementById('vis-out');
             const time = new Date().toLocaleTimeString();
-            visEl.innerText = `Status berubah menjadi: ${document.visibilityState} pada ${time}`;
+            visEl.innerText = 'Status berubah menjadi: ' + document.visibilityState + ' pada ' + time;
+            // log juga
+            const log = document.getElementById('tts-log');
+            log.innerText += '[' + time + '] visibility=' + document.visibilityState + '\\n';
+            log.scrollTop = log.scrollHeight;
         });
     </script>
 </body>
