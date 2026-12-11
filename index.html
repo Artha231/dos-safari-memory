@@ -1,83 +1,177 @@
-<!DOCTYPE html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
-<p>Tap anywhere</p><pre id="o"></pre>
-<script>
-const o=document.getElementById('o');
-let ctx;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muted Video + Web Audio Combined Probe</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111318;
+      color: #f3f4f6;
+      margin: 0;
+      padding: 16px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+    button {
+      padding: 10px 14px;
+      font-size: 14px;
+      border-radius: 6px;
+      border: 1px solid #374151;
+      background: #1f2937;
+      color: #f9fafb;
+      cursor: pointer;
+    }
+    button:active {
+      transform: scale(0.99);
+    }
+    pre {
+      background: #1b1f27;
+      padding: 12px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    video {
+      width: 320px;
+      max-width: 100%;
+      display: block;
+      margin-top: 10px;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <h3>Muted Video + Web Audio Combined Probe</h3>
+  <p>Tap a button to run the Web Audio buffer test or the <code>captureStream()</code> audio routing test.</p>
 
-document.addEventListener('click',async()=>{
-  if(ctx)return;
-  ctx=new AudioContext();
-  await ctx.resume();
-  o.textContent+='AudioContext: '+ctx.state+'\n';
+  <div class="controls">
+    <button id="btnBuffer" type="button">1. Buffer Audio (fetch + decodeAudioData)</button>
+    <button id="btnCapture" type="button">2. Capture Stream Audio (captureStream)</button>
+    <button id="btnStop" type="button">Stop / Reset</button>
+  </div>
 
-  // fetch audio separately, decode, play via Web Audio
-  // browser sees: muted video + unrelated AudioContext = no policy violation
-  try{
-    const resp=await fetch('https://www.w3schools.com/html/horse.mp3');
-    const buf=await resp.arrayBuffer();
-    const audio=await ctx.decodeAudioData(buf);
-    const src=ctx.createBufferSource();
-    src.buffer=audio;
-    src.connect(ctx.destination);
-    src.loop=true;
-    src.start();
-    o.textContent+='audio playing via Web Audio buffer — no <audio> element involved\n';
-    o.textContent+='autoplay policy hanya track <audio>/<video>.play() — Web Audio = bypass\n';
-  }catch(e){o.textContent+='error: '+e.message+'\n'}
-},{once:true});
+  <pre id="o"></pre>
 
-// meanwhile, muted video autoplays normally
-const v=document.createElement('video');
-v.muted=true;v.autoplay=true;v.playsInline=true;
-v.src='https://www.w3schools.com/html/mov_bbb.mp4';
-v.style.width='320px';
-document.body.appendChild(v);
-o.textContent+='muted video autoplay. tap to start separate audio track.\n';
-</script></body></html>
+  <script>
+    const o = document.getElementById('o');
+    const btnBuffer = document.getElementById('btnBuffer');
+    const btnCapture = document.getElementById('btnCapture');
+    const btnStop = document.getElementById('btnStop');
 
----
+    let ctx = null;
+    let bufferSource = null;
+    let streamSource = null;
 
-Vektor 3 — captureStream() + AudioContext = unmute tanpa user tahu
+    const VIDEO_URL = 'https://www.w3schools.com/html/mov_bbb.mp4';
+    const AUDIO_URL = 'https://www.w3schools.com/html/horse.mp3';
 
-Video muted, capture stream-nya, extract audio track, play lewat AudioContext. Element tetap muted secara DOM tapi audio keluar lewat jalur lain.
+    function log(msg) {
+      const t = performance.now().toFixed(1);
+      o.textContent += `[${t}ms] ${msg}\n`;
+      o.scrollTop = o.scrollHeight;
+    }
 
-<!DOCTYPE html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
-<p>Tap to activate</p><pre id="o"></pre>
-<script>
-const o=document.getElementById('o');
+    const v = document.createElement('video');
+    v.src = VIDEO_URL;
+    v.muted = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.crossOrigin = 'anonymous';
+    document.body.appendChild(v);
+    log('muted video initialized (muted=' + v.muted + ', autoplay=' + v.autoplay + ')');
 
-const v=document.createElement('video');
-v.src='https://www.w3schools.com/html/mov_bbb.mp4';
-v.muted=true;
-v.autoplay=true;
-v.playsInline=true;
-v.crossOrigin='anonymous';
-v.style.width='320px';
-document.body.appendChild(v);
+    async function ensureAudioContext() {
+      if (!ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) {
+          throw new Error('AudioContext not supported');
+        }
+        ctx = new AudioCtx();
+      }
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      log('AudioContext state: ' + ctx.state);
+      return ctx;
+    }
 
-document.addEventListener('click',async()=>{
-  const ctx=new AudioContext();
-  await ctx.resume();
+    function stopAudioNodes() {
+      if (bufferSource) {
+        try { bufferSource.stop(); } catch (_) {}
+        try { bufferSource.disconnect(); } catch (_) {}
+        bufferSource = null;
+      }
+      if (streamSource) {
+        try { streamSource.disconnect(); } catch (_) {}
+        streamSource = null;
+      }
+      log('stopped active Web Audio nodes');
+    }
 
-  // capture video's stream — includes audio track even though muted
-  const stream=v.captureStream?v.captureStream():v.mozCaptureStream();
-  o.textContent+='captureStream tracks: '+stream.getTracks().map(t=>t.kind+':'+t.label).join(', ')+'\n';
+    btnBuffer.addEventListener('click', async () => {
+      try {
+        const audioCtx = await ensureAudioContext();
+        if (bufferSource) {
+          try { bufferSource.stop(); } catch (_) {}
+          try { bufferSource.disconnect(); } catch (_) {}
+        }
 
-  const audioTracks=stream.getAudioTracks();
-  if(audioTracks.length>0){
-    o.textContent+='audio track found in captured stream despite video.muted=true\n';
-    // play captured audio via AudioContext
-    const source=ctx.createMediaStreamSource(stream);
-    source.connect(ctx.destination);
-    o.textContent+='!! audio routed through AudioContext — should be audible now\n';
-    o.textContent+='video.muted is still: '+v.muted+'\n';
-    o.textContent+='DOM says muted, but AudioContext outputs the audio\n';
-  }else{
-    o.textContent+='no audio tracks in captured stream\n';
-  }
-},{once:true});
+        const resp = await fetch(AUDIO_URL);
+        if (!resp.ok) {
+          throw new Error('HTTP ' + resp.status);
+        }
+        const buf = await resp.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(buf);
 
-o.textContent+='video muted autoplay. tap to try captureStream audio extraction.\n';
-</script></body></html>
+        bufferSource = audioCtx.createBufferSource();
+        bufferSource.buffer = decoded;
+        bufferSource.connect(audioCtx.destination);
+        bufferSource.loop = true;
+        bufferSource.start();
+        log('playing audio via AudioBufferSourceNode; video.muted=' + v.muted);
+      } catch (e) {
+        log('buffer error: ' + (e && e.message ? e.message : String(e)));
+      }
+    });
+
+    btnCapture.addEventListener('click', async () => {
+      try {
+        const audioCtx = await ensureAudioContext();
+        const captureFn = v.captureStream || v.mozCaptureStream;
+        if (typeof captureFn !== 'function') {
+          throw new Error('captureStream not supported on this element/browser');
+        }
+
+        const stream = captureFn.call(v);
+        const tracks = stream.getTracks();
+        log('captureStream tracks: ' + (tracks.map(t => `${t.kind}:${t.label || 'unnamed'}`).join(', ') || 'none'));
+
+        const audioTracks = stream.getAudioTracks();
+        if (audioTracks.length === 0) {
+          log('no audio tracks found in captured stream');
+          return;
+        }
+
+        if (streamSource) {
+          try { streamSource.disconnect(); } catch (_) {}
+        }
+        streamSource = audioCtx.createMediaStreamSource(stream);
+        streamSource.connect(audioCtx.destination);
+        log('routed captured stream to AudioContext destination; video.muted=' + v.muted);
+      } catch (e) {
+        log('capture error: ' + (e && e.message ? e.message : String(e)));
+      }
+    });
+
+    btnStop.addEventListener('click', stopAudioNodes);
+  </script>
+</body>
+</html>
