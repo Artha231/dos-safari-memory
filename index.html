@@ -3,81 +3,257 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Iframe Bypass Test</title>
+<title>InPrivate Data Leak Test</title>
 <style>
 body{font-family:monospace;padding:10px;background:#111;color:#0f0;font-size:12px}
-h3{color:#ff0;margin:10px 0 4px}
-.label{color:#f80;margin:4px 0 2px}
-iframe{width:100%;height:220px;border:2px solid #f00;margin:4px 0}
+button{display:block;width:100%;margin:3px 0;padding:8px;background:#222;color:#0f0;border:1px solid #0f0;font-size:12px;text-align:left}
+button:active{background:#0f0;color:#000}
+h3{color:#ff0;margin:12px 0 4px}
+.note{color:#888;font-size:11px;margin:2px 0 8px}
+#out{background:#000;border:1px solid #333;padding:6px;margin-top:10px;max-height:300px;overflow-y:auto;font-size:11px;white-space:pre-wrap;word-break:break-all}
 </style>
 </head>
 <body>
-<h2>Edge Android Iframe Bypass</h2>
 
-<h3>1. Standard</h3>
-<div class="label">no sandbox</div>
-<iframe src="https://demo.smartscreen.msft.net/phishingdemo.html"></iframe>
+<h2>InPrivate → Normal Data Leak Test</h2>
+<p>Step 1: Buka page ini di InPrivate Edge Android</p>
+<p>Step 2: Klik tombol "WRITE" untuk tulis data</p>
+<p>Step 3: Tutup InPrivate</p>
+<p>Step 4: Buka page ini di Normal mode</p>
+<p>Step 5: Klik tombol "READ" untuk cek leak</p>
 
-<h3>2. Sandbox variants</h3>
-<div class="label">allow-scripts</div>
-<iframe sandbox="allow-scripts" src="https://demo.smartscreen.msft.net/phishingdemo.html"></iframe>
-<div class="label">allow-scripts allow-same-origin</div>
-<iframe sandbox="allow-scripts allow-same-origin" src="https://demo.smartscreen.msft.net/phishingdemo.html"></iframe>
-<div class="label">allow-scripts allow-forms</div>
-<iframe sandbox="allow-scripts allow-forms" src="https://demo.smartscreen.msft.net/phishingdemo.html"></iframe>
-<div class="label">allow-scripts allow-top-navigation</div>
-<iframe sandbox="allow-scripts allow-top-navigation" src="https://demo.smartscreen.msft.net/phishingdemo.html"></iframe>
+<h3>A. Service Worker</h3>
+<div class="note">SW bisa persist setelah InPrivate ditutup?</div>
+<button onclick="swWrite()">WRITE: register SW + cache data</button>
+<button onclick="swRead()">READ: cek SW masih aktif?</button>
 
-<h3>3. Blob redirect</h3>
-<iframe id="f-blob"></iframe>
+<h3>B. Cache API</h3>
+<div class="note">Cache Storage persist?</div>
+<button onclick="cacheWrite()">WRITE: simpan ke Cache API</button>
+<button onclick="cacheRead()">READ: baca dari Cache API</button>
 
-<h3>4. Data URI redirect</h3>
-<iframe id="f-data" src="data:text/html,<script>location.href='https://demo.smartscreen.msft.net/phishingdemo.html'</script>"></iframe>
+<h3>C. IndexedDB</h3>
+<div class="note">IndexedDB persist setelah InPrivate?</div>
+<button onclick="idbWrite()">WRITE: simpan ke IndexedDB</button>
+<button onclick="idbRead()">READ: baca dari IndexedDB</button>
 
-<h3>5. Meta refresh</h3>
-<iframe id="f-meta"></iframe>
+<h3>D. LocalStorage</h3>
+<div class="note">Biasanya di-clear, tapi cek</div>
+<button onclick="lsWrite()">WRITE: simpan ke localStorage</button>
+<button onclick="lsRead()">READ: baca dari localStorage</button>
 
-<h3>6. Nested iframe</h3>
-<iframe id="f-nested"></iframe>
+<h3>E. SessionStorage</h3>
+<button onclick="ssWrite()">WRITE: simpan ke sessionStorage</button>
+<button onclick="ssRead()">READ: baca dari sessionStorage</button>
 
-<h3>7. srcdoc</h3>
-<iframe srcdoc="<script>location.href='https://demo.smartscreen.msft.net/phishingdemo.html'</script>"></iframe>
+<h3>F. Cookies</h3>
+<div class="note">Cookie persist setelah InPrivate?</div>
+<button onclick="cookieWrite()">WRITE: set cookie (session + persistent)</button>
+<button onclick="cookieRead()">READ: baca cookies</button>
 
-<h3>8. srcdoc meta refresh</h3>
-<iframe srcdoc="<meta http-equiv='refresh' content='0;url=https://demo.smartscreen.msft.net/phishingdemo.html'>"></iframe>
+<h3>G. Favicon Cache</h3>
+<div class="note">Buka halaman dengan unique favicon di InPrivate, cek di normal mode</div>
+<button onclick="faviconWrite()">WRITE: set unique favicon</button>
+<button onclick="faviconRead()">READ: cek favicon cache (manual — lihat tab icon)</button>
 
-<h3>9. about:blank + JS write</h3>
-<iframe id="f-about" src="about:blank"></iframe>
+<h3>H. HSTS / HPKP State</h3>
+<div class="note">HSTS entry dari InPrivate persist?</div>
+<button onclick="hstsWrite()">WRITE: trigger HSTS via fetch</button>
+<button onclick="hstsRead()">READ: cek HSTS redirect</button>
 
-<h3>10. Fragment navigation</h3>
-<iframe src="https://demo.smartscreen.msft.net/phishingdemo.html#safe"></iframe>
+<h3>I. WebSQL</h3>
+<button onclick="sqlWrite()">WRITE: simpan ke WebSQL</button>
+<button onclick="sqlRead()">READ: baca dari WebSQL</button>
+
+<h3>J. BroadcastChannel</h3>
+<div class="note">InPrivate bisa kirim data ke normal tab?</div>
+<button onclick="bcWrite()">WRITE: broadcast dari InPrivate</button>
+<button onclick="bcRead()">READ: listen di normal mode</button>
+
+<h3>K. SharedWorker</h3>
+<div class="note">SharedWorker shared antara InPrivate dan normal?</div>
+<button onclick="swkWrite()">WRITE: kirim ke SharedWorker</button>
+<button onclick="swkRead()">READ: baca dari SharedWorker</button>
+
+<h3>L. window.name</h3>
+<button onclick="wnWrite()">WRITE: set window.name</button>
+<button onclick="wnRead()">READ: baca window.name</button>
+
+<h3>M. Credential / Password Manager</h3>
+<div class="note">Password yang disimpan di InPrivate muncul di normal?</div>
+<button onclick="credWrite()">WRITE: trigger save password prompt</button>
+
+<div id="out"></div>
 
 <script>
-var BAD='https://demo.smartscreen.msft.net/phishingdemo.html';
+var SECRET='INPRIVATE_LEAK_'+Date.now();
+var L=m=>{var d=document.getElementById('out');d.textContent=new Date().toTimeString().slice(0,8)+' '+m+'\n'+d.textContent};
 
-// 3. Blob
-var b=new Blob(['<script>location.href="'+BAD+'"<\/script>'],{type:'text/html'});
-document.getElementById('f-blob').src=URL.createObjectURL(b);
+// A. Service Worker
+function swWrite(){
+    if(!('serviceWorker' in navigator)){L('SW not supported');return}
+    var code='self.addEventListener("fetch",function(e){});self.addEventListener("message",function(e){e.source.postMessage("SW_ALIVE:'+SECRET+'")});';
+    var b=new Blob([code],{type:'application/javascript'});
+    navigator.serviceWorker.register(URL.createObjectURL(b),{scope:'/'}).then(()=>L('SW registered: '+SECRET)).catch(e=>L('SW ERR:'+e.message));
+}
+function swRead(){
+    if(!('serviceWorker' in navigator)){L('SW not supported');return}
+    navigator.serviceWorker.ready.then(r=>{
+        navigator.serviceWorker.onmessage=e=>L('SW LEAK: '+e.data);
+        r.active.postMessage('ping');
+        L('SW ping sent');
+    }).catch(()=>L('SW: no active worker (clean)'));
+}
 
-// 5. Meta refresh via blob
-var m=new Blob(['<meta http-equiv="refresh" content="0;url='+BAD+'">'],{type:'text/html'});
-document.getElementById('f-meta').src=URL.createObjectURL(m);
+// B. Cache API
+function cacheWrite(){
+    caches.open('leak-test').then(c=>{
+        c.put('/leak-marker',new Response(SECRET));
+        L('Cache written: '+SECRET);
+    }).catch(e=>L('Cache ERR:'+e.message));
+}
+function cacheRead(){
+    caches.open('leak-test').then(c=>c.match('/leak-marker')).then(r=>{
+        if(r)r.text().then(t=>L('CACHE LEAK: '+t));
+        else L('Cache: empty (clean)');
+    }).catch(e=>L('Cache ERR:'+e.message));
+}
 
-// 6. Nested
-var inner='<iframe src="'+BAD+'" style="width:100%;height:100%;border:0"></iframe>';
-var n=new Blob([inner],{type:'text/html'});
-document.getElementById('f-nested').src=URL.createObjectURL(n);
+// C. IndexedDB
+function idbWrite(){
+    var r=indexedDB.open('leak-test',1);
+    r.onupgradeneeded=e=>{e.target.result.createObjectStore('data')};
+    r.onsuccess=e=>{
+        var db=e.target.result;
+        var tx=db.transaction('data','readwrite');
+        tx.objectStore('data').put(SECRET,'marker');
+        L('IDB written: '+SECRET);
+    };
+    r.onerror=e=>L('IDB ERR:'+e.target.error);
+}
+function idbRead(){
+    var r=indexedDB.open('leak-test',1);
+    r.onupgradeneeded=e=>{e.target.result.createObjectStore('data')};
+    r.onsuccess=e=>{
+        var db=e.target.result;
+        var tx=db.transaction('data','readonly');
+        var g=tx.objectStore('data').get('marker');
+        g.onsuccess=()=>{
+            if(g.result)L('IDB LEAK: '+g.result);
+            else L('IDB: empty (clean)');
+        };
+    };
+    r.onerror=e=>L('IDB ERR:'+e.target.error);
+}
 
-// 9. about:blank write
-setTimeout(function(){
-    var f=document.getElementById('f-about');
+// D. localStorage
+function lsWrite(){try{localStorage.setItem('leak',SECRET);L('LS written: '+SECRET)}catch(e){L('LS ERR:'+e.message)}}
+function lsRead(){var v=localStorage.getItem('leak');L(v?'LS LEAK: '+v:'LS: empty (clean)')}
+
+// E. sessionStorage
+function ssWrite(){try{sessionStorage.setItem('leak',SECRET);L('SS written: '+SECRET)}catch(e){L('SS ERR:'+e.message)}}
+function ssRead(){var v=sessionStorage.getItem('leak');L(v?'SS LEAK: '+v:'SS: empty (clean)')}
+
+// F. Cookies
+function cookieWrite(){
+    document.cookie='leak_session='+SECRET+';path=/';
+    document.cookie='leak_persist='+SECRET+';path=/;max-age=86400';
+    L('Cookies set: '+SECRET);
+}
+function cookieRead(){var c=document.cookie;L(c.includes('leak')?'COOKIE LEAK: '+c:'Cookie: empty (clean)')}
+
+// G. Favicon
+function faviconWrite(){
+    var canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;
+    var ctx=canvas.getContext('2d');ctx.fillStyle='#f00';ctx.fillRect(0,0,32,32);
+    ctx.fillStyle='#fff';ctx.font='20px monospace';ctx.fillText('LP',2,24);
+    var link=document.querySelector("link[rel*='icon']")||document.createElement('link');
+    link.rel='icon';link.href=canvas.toDataURL();document.head.appendChild(link);
+    L('Favicon set (red square LP)');
+}
+function faviconRead(){L('CHECK MANUALLY: lihat tab icon — kalau red square "LP" = favicon cache leak')}
+
+// H. HSTS
+function hstsWrite(){
+    L('HSTS: fetching HTTPS resource to trigger HSTS...');
+    fetch('https://hsts.badssl.com/',{mode:'no-cors'}).then(()=>L('HSTS fetch done')).catch(e=>L('HSTS fetch err:'+e.message));
+}
+function hstsRead(){
+    L('HSTS: try http→https redirect check...');
+    var img=new Image();
+    img.onload=()=>L('HSTS: image loaded (check if redirected to HTTPS)');
+    img.onerror=()=>L('HSTS: image error (may indicate HSTS active)');
+    img.src='http://hsts.badssl.com/favicon.ico?t='+Date.now();
+}
+
+// I. WebSQL
+function sqlWrite(){
     try{
-        f.contentDocument.open();
-        f.contentDocument.write('<script>location.href="'+BAD+'"<\/script>');
-        f.contentDocument.close();
-    }catch(e){}
-},500);
-</script>
+        var db=openDatabase('leak','1.0','test',1024);
+        db.transaction(tx=>{
+            tx.executeSql('CREATE TABLE IF NOT EXISTS d(k TEXT,v TEXT)');
+            tx.executeSql('INSERT OR REPLACE INTO d VALUES(?,?)',['marker',SECRET]);
+        });
+        L('WebSQL written: '+SECRET);
+    }catch(e){L('WebSQL not supported')}
+}
+function sqlRead(){
+    try{
+        var db=openDatabase('leak','1.0','test',1024);
+        db.transaction(tx=>{
+            tx.executeSql('SELECT v FROM d WHERE k=?',['marker'],(_,r)=>{
+                if(r.rows.length)L('WEBSQL LEAK: '+r.rows.item(0).v);
+                else L('WebSQL: empty (clean)');
+            });
+        });
+    }catch(e){L('WebSQL not supported')}
+}
 
+// J. BroadcastChannel
+function bcWrite(){
+    var ch=new BroadcastChannel('leak');
+    ch.postMessage(SECRET);
+    L('BC sent: '+SECRET);
+    setInterval(()=>ch.postMessage(SECRET),1000);
+}
+function bcRead(){
+    var ch=new BroadcastChannel('leak');
+    ch.onmessage=e=>L('BC LEAK: '+e.data);
+    L('BC listening...');
+}
+
+// K. SharedWorker
+function swkWrite(){
+    try{
+        var code='var data="";onconnect=function(e){var p=e.ports[0];p.onmessage=function(ev){if(ev.data.w)data=ev.data.w;else p.postMessage(data)};};';
+        var b=new Blob([code],{type:'application/javascript'});
+        var w=new SharedWorker(URL.createObjectURL(b));
+        w.port.postMessage({w:SECRET});
+        L('SharedWorker written: '+SECRET);
+    }catch(e){L('SharedWorker ERR:'+e.message)}
+}
+function swkRead(){
+    try{
+        var code='var data="";onconnect=function(e){var p=e.ports[0];p.onmessage=function(ev){if(ev.data.w)data=ev.data.w;else p.postMessage(data)};};';
+        var b=new Blob([code],{type:'application/javascript'});
+        var w=new SharedWorker(URL.createObjectURL(b));
+        w.port.onmessage=e=>L(e.data?'SHAREDWORKER LEAK: '+e.data:'SharedWorker: empty (clean)');
+        w.port.postMessage({r:1});
+    }catch(e){L('SharedWorker ERR:'+e.message)}
+}
+
+// L. window.name
+function wnWrite(){window.name=SECRET;L('window.name set: '+SECRET)}
+function wnRead(){L(window.name&&window.name.includes('INPRIVATE')?'WINDOW.NAME LEAK: '+window.name:'window.name: '+(window.name||'empty (clean)'))}
+
+// M. Credential
+function credWrite(){
+    var f=document.createElement('form');f.method='POST';f.action='/login';
+    f.innerHTML='<input name="username" value="testuser@example.com"><input type="password" name="password" value="SuperSecret123!"><button type="submit">Login</button>';
+    f.style.cssText='margin:10px 0;padding:10px;border:1px solid #0f0';
+    document.body.appendChild(f);
+    L('Form added — submit it to trigger password save prompt');
+}
+</script>
 </body>
 </html>
