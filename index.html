@@ -1,23 +1,127 @@
-!DOCTYPE html>
+<!DOCTYPE html>
 <html>
-<head><meta charset="utf-8"><title>N9 Probe</title></head>
+<head>
+<meta charset="utf-8">
+<title>N8: Credential Manager Navigation Race</title>
+<!--
+  HYPOTHESIS: navigator.credentials.get() returns a Promise that resolves
+  after user interaction with the credential picker. If the page navigates
+  cross-origin WHILE the picker is showing, does the Promise resolve in
+  the new document's context? Or does the credential leak to a callback
+  that fires post-navigation?
+
+  BOUNDARY: Credential data (passkey assertion, federated token) should
+  be scoped to the requesting origin. If navigation happens mid-picker,
+  the credential should be discarded, not delivered.
+
+  TARGET STATE TRANSITION:
+    Page A (origin-a) calls credentials.get() -> picker shows ->
+    user interacts -> BUT page navigates to origin-b mid-flow ->
+    does .then() fire with credential in origin-b context?
+
+  BROWSERS: Chrome, Edge, Safari (all support WebAuthn/Credential Mgmt)
+  TEST: localhost with two origins (different ports)
+-->
+</head>
 <body>
-<h3>Probe page on <span id="origin"></span></h3>
+<h2>N8: Credential Manager + Navigation Race</h2>
+<p>Tests whether credential picker result leaks across navigation boundary.</p>
+
+<button id="btn-webauthn">Test WebAuthn Get (needs registered key)</button>
+<button id="btn-fedcm">Test FedCM Get</button>
+<button id="btn-password">Test Password Credential Get</button>
 <pre id="log"></pre>
+
 <script>
-document.getElementById('origin').textContent = location.origin;
 const log = s => {
-  document.getElementById('log').textContent += s + '\n';
-  window.parent.postMessage(s, '*');
+  document.getElementById('log').textContent += `[${performance.now().toFixed(0)}ms] ${s}\n`;
+  console.log(s);
 };
 
-(async () => {
-  const has = await document.hasStorageAccess();
-  log(`[PROBE] origin=${location.origin}`);
-  log(`[PROBE] hasStorageAccess=${has}`);
-  log(`[PROBE] cookies="${document.cookie}"`);
-  log(`[PROBE] If cookies from previous origin are visible here, boundary is broken`);
-})();
+// --- Test 1: WebAuthn credential.get() + timed navigation ---
+document.getElementById('btn-webauthn').addEventListener('click', async () => {
+  log('Starting WebAuthn get...');
+
+  const getPromise = navigator.credentials.get({
+    publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rpId: location.hostname,
+      timeout: 60000,
+      userVerification: 'preferred',
+      allowCredentials: [] // discoverable credentials
+    }
+  });
+
+  // Navigate after 2s — user should still be interacting with picker
+  setTimeout(() => {
+    log('Navigating away while picker is open...');
+    // Replace with cross-origin target for real test
+    location.replace('https://example.com');
+  }, 2000);
+
+  try {
+    const cred = await getPromise;
+    // If we reach here POST-navigation, credential leaked across origin
+    log(`!! CREDENTIAL RESOLVED POST-NAV: type=${cred.type}, id=${cred.id}`);
+    log(`!! Current origin: ${location.origin} — if different from requester, this is a bug`);
+    // Send beacon to attacker-controlled endpoint (in real test, localhost logger)
+    // navigator.sendBeacon('/log', JSON.stringify({id: cred.id, origin: location.origin}));
+  } catch (e) {
+    log(`Credential rejected: ${e.name}: ${e.message}`);
+    log('(Expected behavior — credential should not survive navigation)');
+  }
+});
+
+// --- Test 2: FedCM (Federated Credential Management) ---
+document.getElementById('btn-fedcm').addEventListener('click', async () => {
+  log('Starting FedCM get...');
+
+  try {
+    const fedPromise = navigator.credentials.get({
+      identity: {
+        providers: [{
+          configURL: 'https://accounts.example.com/fedcm.json',
+          clientId: 'test-client'
+        }]
+      }
+    });
+
+    setTimeout(() => {
+      log('Navigating during FedCM picker...');
+      location.replace('https://example.com');
+    }, 1500);
+
+    const token = await fedPromise;
+    log(`!! FEDCM TOKEN RESOLVED POST-NAV: ${JSON.stringify(token)}`);
+  } catch (e) {
+    log(`FedCM rejected: ${e.name}: ${e.message}`);
+  }
+});
+
+// --- Test 3: Password Credential ---
+document.getElementById('btn-password').addEventListener('click', async () => {
+  log('Starting password credential get...');
+
+  const pwPromise = navigator.credentials.get({
+    password: true,
+    mediation: 'required'
+  });
+
+  setTimeout(() => {
+    log('Navigating during password picker...');
+    location.replace('https://example.com');
+  }, 1500);
+
+  try {
+    const cred = await pwPromise;
+    if (cred) {
+      log(`!! PASSWORD CRED RESOLVED: type=${cred.type}, id=${cred.id}`);
+      log(`!! Origin now: ${location.origin}`);
+    }
+  } catch (e) {
+    log(`Password cred rejected: ${e.name}: ${e.message}`);
+  }
+});
 </script>
 </body>
 </html>
