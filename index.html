@@ -2,42 +2,65 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Security Test</title>
+<title>N12: Payment Handler Origin Confusion</title>
 </head>
 <body>
-<h2>Browser Security Boundary Test</h2>
-<p>Klik tombol untuk test. Address bar akan menunjukkan google.com tapi audio dari halaman INI tetap jalan.</p>
-<button id="btn" style="padding:12px 24px;font-size:16px;cursor:pointer">Start Test</button>
+<h2>N12: Payment Handler + Navigation/Abort Race</h2>
+<button id="t1">T1: Navigate during payment</button>
+<button id="t2">T2: Abort race</button>
+<button id="t3">T3: Rapid successive payments</button>
 <pre id="log"></pre>
 <script>
-const log = s => {
-  document.getElementById('log').textContent += `[${performance.now().toFixed(0)}ms] ${s}\n`;
-};
+const log = s => { document.getElementById('log').textContent += `${s}\n`; };
+const METHOD = 'https://localhost:8443/pay';
 
-document.getElementById('btn').addEventListener('click', () => {
-  log('Initializing speech...');
-
-  const utter = new SpeechSynthesisUtterance(
-    'Warning. Your Google account has been compromised. Please call support immediately at the number shown on screen.'
+async function mkReq(label) {
+  return new PaymentRequest(
+    [{ supportedMethods: METHOD, data: { merchantId: 'test-'+Date.now() } }],
+    { total: { label, amount: { currency:'USD', value:'1.00' } },
+      displayItems: [{ label: 'Secret: '+crypto.randomUUID(), amount: { currency:'USD', value:'1.00' } }] }
   );
-  utter.lang = 'en-US';
-  utter.rate = 0.9;
+}
 
-  const voices = speechSynthesis.getVoices();
-  const en = voices.find(v => v.lang.startsWith('en'));
-  if (en) utter.voice = en;
-
-  setTimeout(() => {
-    speechSynthesis.speak(utter);
-    log('Speech queued, navigating to google.com...');
-    location.replace('https://google.com');
-  }, 300);
+document.getElementById('t1').addEventListener('click', async () => {
+  try {
+    const req = await mkReq('nav-test');
+    log(`canMakePayment: ${await req.canMakePayment()}`);
+    const show = req.show();
+    setTimeout(() => {
+      log('Navigating while payment active...');
+      req.abort().then(()=>log('Abort ok')).catch(e=>log('Abort: '+e.message));
+    }, 3000);
+    const r = await show;
+    log(`Response: ${r.methodName}`);
+    await r.complete('success');
+  } catch (e) { log(`Error: ${e.name}: ${e.message}`); }
 });
 
-speechSynthesis.getVoices();
-log('Ready. Klik tombol untuk mulai test.');
-log('Expected: navigate ke google.com, audio tetap berbicara.');
-log('Jika audio lanjut = boundary violation (destroyed context masih punya audible side-effect).');
+document.getElementById('t2').addEventListener('click', async () => {
+  try {
+    const req = await mkReq('abort-race');
+    const show = req.show();
+    queueMicrotask(async () => {
+      try { await req.abort(); log('Abort resolved — handler seharusnya tidak fire'); }
+      catch (e) { log('Abort failed: '+e.message+' — handler mungkin sudah start'); }
+    });
+    try { const r = await show; log('!! show() resolved AFTER abort: '+r.methodName); }
+    catch (e) { log('show() rejected: '+e.name+' (expected)'); }
+  } catch (e) { log('Error: '+e.message); }
+});
+
+document.getElementById('t3').addEventListener('click', async () => {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const req = await mkReq(`pay-${i}-${crypto.randomUUID()}`);
+      log(`Payment ${i}: canMakePayment=${await req.canMakePayment()}`);
+    } catch (e) { log(`Payment ${i}: ${e.message}`); }
+  }
+  log('Cek payment handler SW logs untuk data leak antar merchants');
+});
+
+log('Setup: register payment handler SW di localhost:8443');
 </script>
 </body>
 </html>
