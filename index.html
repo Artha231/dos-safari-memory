@@ -71,9 +71,9 @@
         // A. Pengecekan Web Worker (Inline Blob)
         const workerScript = `
             self.onmessage = function() {
-                const ctxSupport = (typeof AudioContext !== 'undefined' || typeof webkitAudioContext !== 'undefined');
-                const domSupport = (typeof Audio !== 'undefined');
-                self.postMessage({ ctxSupport, domSupport });
+                const ttsSupport = (typeof speechSynthesis !== 'undefined');
+                const domSupport = (typeof SpeechSynthesisUtterance !== 'undefined');
+                self.postMessage({ ttsSupport, domSupport });
             };
         `;
         const workerBlob = new Blob([workerScript], { type: 'application/javascript' });
@@ -81,12 +81,12 @@
 
         worker.onmessage = (e) => {
             const el = document.getElementById('worker-out');
-            if (!e.data.ctxSupport && !e.data.domSupport) {
+            if (!e.data.ttsSupport && !e.data.domSupport) {
                 el.className = 'val ok';
-                el.innerText = 'TERISOLASI (AudioContext: false | Audio DOM: false)';
+                el.innerText = 'TERISOLASI (speechSynthesis: false | SpeechSynthesisUtterance: false)';
             } else {
                 el.className = 'val alert';
-                el.innerText = `ANOMALI: AudioContext=${e.data.ctxSupport}, Audio=${e.data.domSupport}`;
+                el.innerText = `ANOMALI: speechSynthesis=${e.data.ttsSupport}, Utterance=${e.data.domSupport}`;
             }
         };
         worker.postMessage('init');
@@ -105,73 +105,83 @@
             </head>
             <body>
                 <h4>Sandboxed Iframe (Opaque Origin)</h4>
-                <p>WebAudio (Oscillator): <span id="wa-state">Menguji...</span></p>
-                <p>HTML5 Audio (WAV): <span id="ha-state">Menguji...</span></p>
-                <button id="manualBtn">Tes Putar Manual (Untuk Cek Background)</button>
+                <p>TTS Autoplay (tanpa gesture): <span id="tts-auto">Menguji...</span></p>
+                <p>TTS dengan gesture: <span id="tts-gesture">Menunggu klik...</span></p>
+                <button id="manualBtn">Tes TTS Manual (Untuk Cek Background)</button>
 
                 <script>
-                    let activeCtx = null;
-                    let activeOsc = null;
+                    let activeSpeech = null;
 
                     function sendStatus(text) {
                         window.parent.postMessage({ source: 'subframe', msg: text }, '*');
                     }
 
-                    // 1. Uji Autoplay Web Audio API (Gelombang Sine 440Hz, tanpa TTS)
-                    function runWebAudioTest() {
-                        const el = document.getElementById('wa-state');
+                    // 1. Uji Autoplay TTS (tanpa user gesture)
+                    function runTTSAutoTest() {
+                        const el = document.getElementById('tts-auto');
                         try {
-                            const Ctx = window.AudioContext || window.webkitAudioContext;
-                            const ctx = new Ctx();
-                            const osc = ctx.createOscillator();
-                            osc.frequency.value = 440;
-                            osc.connect(ctx.destination);
-                            osc.start();
-
+                            const utter = new SpeechSynthesisUtterance('Autoplay test. This speech should not play without user gesture.');
+                            utter.lang = 'en-US';
+                            utter.rate = 1.0;
+                            utter.onstart = () => {
+                                el.innerText = 'LOLOS (Berbicara tanpa sentuhan!)';
+                                sendStatus('TTS Autoplay LOLOS tanpa user gesture!');
+                            };
+                            utter.onerror = (e) => {
+                                el.innerText = 'DIBLOKIR (' + e.error + ')';
+                                sendStatus('TTS Autoplay DIBLOKIR: ' + e.error);
+                            };
+                            speechSynthesis.speak(utter);
+                            // cek setelah delay apakah speech mulai
                             setTimeout(() => {
-                                el.innerText = ctx.state.toUpperCase();
-                                sendStatus('WebAudio=' + ctx.state);
-                                if (ctx.state !== 'running') {
-                                    osc.stop();
+                                if (!speechSynthesis.speaking && el.innerText === 'Menguji...') {
+                                    el.innerText = 'DIBLOKIR (tidak mulai)';
+                                    sendStatus('TTS Autoplay DIBLOKIR: tidak mulai');
                                 }
-                            }, 350);
+                            }, 2000);
                         } catch (e) {
                             el.innerText = 'ERROR: ' + e.name;
                         }
                     }
 
-                    // 2. Uji Autoplay HTML5 Audio (Data URI WAV valid)
-                    async function runHtmlAudioTest() {
-                        const el = document.getElementById('ha-state');
-                        const wavData = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-                        const audio = new Audio(wavData);
-                        try {
-                            await audio.play();
-                            el.innerText = 'LOLOS (Berputar tanpa sentuhan)';
-                            sendStatus('HTML5 Audio LOLOS tanpa user gesture!');
-                        } catch (e) {
-                            el.innerText = 'DIBLOKIR (' + e.name + ')';
-                        }
-                    }
-
-                    // 3. Tombol putar manual untuk menguji pengaturan "Pemutaran audio latar belakang"
+                    // 2. Tombol TTS manual — untuk menguji persistensi di background
                     document.getElementById('manualBtn').addEventListener('click', () => {
-                        const Ctx = window.AudioContext || window.webkitAudioContext;
-                        if (!activeCtx) {
-                            activeCtx = new Ctx();
-                            activeOsc = activeCtx.createOscillator();
-                            activeOsc.type = 'sine';
-                            activeOsc.frequency.value = 330;
-                            activeOsc.connect(activeCtx.destination);
-                            activeOsc.start();
-                            document.getElementById('manualBtn').innerText = 'Nada Aktif (Coba Minimize Edge)';
-                            sendStatus('Nada manual aktif - silakan pindah tab / matikan layar');
-                        }
+                        const el = document.getElementById('tts-gesture');
+                        speechSynthesis.cancel();
+
+                        const messages = [
+                            'Pesan pertama. Speech synthesis sedang aktif.',
+                            'Pesan kedua. Silakan pindah tab atau kunci layar sekarang.',
+                            'Pesan ketiga. Jika anda masih mendengar suara ini, berarti audio persist di background.',
+                            'Pesan keempat. Browser seharusnya menghentikan speech saat tab tidak aktif.',
+                            'Pesan kelima. Ini adalah pesan terakhir dari antrian TTS.'
+                        ];
+
+                        messages.forEach((text, i) => {
+                            const utter = new SpeechSynthesisUtterance(text);
+                            utter.lang = 'id-ID';
+                            utter.rate = 0.9;
+                            utter.onstart = () => {
+                                el.innerText = 'Berbicara pesan ' + (i + 1) + '/' + messages.length;
+                                sendStatus('TTS pesan ' + (i + 1) + ' mulai - hidden=' + document.hidden);
+                            };
+                            utter.onend = () => {
+                                sendStatus('TTS pesan ' + (i + 1) + ' selesai - hidden=' + document.hidden);
+                                if (i === messages.length - 1) {
+                                    el.innerText = 'Semua pesan selesai';
+                                    sendStatus('TTS antrian selesai');
+                                }
+                            };
+                            speechSynthesis.speak(utter);
+                        });
+
+                        el.innerText = messages.length + ' pesan di-queue. Pindah tab / kunci layar sekarang!';
+                        sendStatus('TTS manual aktif (' + messages.length + ' pesan) - silakan pindah tab / matikan layar');
+                        document.getElementById('manualBtn').innerText = 'TTS Aktif (Coba Minimize Edge)';
                     });
 
                     window.onload = () => {
-                        runWebAudioTest();
-                        runHtmlAudioTest();
+                        runTTSAutoTest();
                     };
                 <\/script>
             </body>
@@ -184,7 +194,7 @@
         window.addEventListener('message', (e) => {
             if (e.data && e.data.source === 'subframe') {
                 const el = document.getElementById('iframe-out');
-                el.className = e.data.msg.includes('LOLOS') || e.data.msg.includes('running') ? 'val alert' : 'val ok';
+                el.className = e.data.msg.includes('LOLOS') || e.data.msg.includes('mulai') ? 'val alert' : 'val ok';
                 el.innerText = e.data.msg;
             }
         });
