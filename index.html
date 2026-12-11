@@ -2,126 +2,55 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>N8: Credential Manager Navigation Race</title>
-<!--
-  HYPOTHESIS: navigator.credentials.get() returns a Promise that resolves
-  after user interaction with the credential picker. If the page navigates
-  cross-origin WHILE the picker is showing, does the Promise resolve in
-  the new document's context? Or does the credential leak to a callback
-  that fires post-navigation?
-
-  BOUNDARY: Credential data (passkey assertion, federated token) should
-  be scoped to the requesting origin. If navigation happens mid-picker,
-  the credential should be discarded, not delivered.
-
-  TARGET STATE TRANSITION:
-    Page A (origin-a) calls credentials.get() -> picker shows ->
-    user interacts -> BUT page navigates to origin-b mid-flow ->
-    does .then() fire with credential in origin-b context?
-
-  BROWSERS: Chrome, Edge, Safari (all support WebAuthn/Credential Mgmt)
-  TEST: localhost with two origins (different ports)
--->
+<title>N10: WebAuthn Conditional UI + Origin Deception</title>
 </head>
 <body>
-<h2>N8: Credential Manager + Navigation Race</h2>
-<p>Tests whether credential picker result leaks across navigation boundary.</p>
-
-<button id="btn-webauthn">Test WebAuthn Get (needs registered key)</button>
-<button id="btn-fedcm">Test FedCM Get</button>
-<button id="btn-password">Test Password Credential Get</button>
+<div id="ctx" style="max-width:400px;margin:40px auto;font-family:system-ui">
+  <h3 id="title">Login to Your Account</h3>
+  <form>
+    <label>Username</label><br>
+    <input type="text" id="user" autocomplete="username webauthn" style="width:100%;padding:8px;margin:4px 0"><br>
+    <label>Password</label><br>
+    <input type="password" autocomplete="current-password" style="width:100%;padding:8px;margin:4px 0"><br>
+    <button type="button" id="btn">Start Conditional UI</button>
+  </form>
+</div>
 <pre id="log"></pre>
-
 <script>
-const log = s => {
-  document.getElementById('log').textContent += `[${performance.now().toFixed(0)}ms] ${s}\n`;
-  console.log(s);
-};
+const log = s => { document.getElementById('log').textContent += `[${performance.now().toFixed(0)}ms] ${s}\n`; };
 
-// --- Test 1: WebAuthn credential.get() + timed navigation ---
-document.getElementById('btn-webauthn').addEventListener('click', async () => {
-  log('Starting WebAuthn get...');
-
-  const getPromise = navigator.credentials.get({
-    publicKey: {
-      challenge: crypto.getRandomValues(new Uint8Array(32)),
-      rpId: location.hostname,
-      timeout: 60000,
-      userVerification: 'preferred',
-      allowCredentials: [] // discoverable credentials
-    }
-  });
-
-  // Navigate after 2s — user should still be interacting with picker
-  setTimeout(() => {
-    log('Navigating away while picker is open...');
-    // Replace with cross-origin target for real test
-    location.replace('https://example.com');
-  }, 2000);
-
+document.getElementById('btn').addEventListener('click', async () => {
+  log('Starting conditional mediation...');
   try {
-    const cred = await getPromise;
-    // If we reach here POST-navigation, credential leaked across origin
-    log(`!! CREDENTIAL RESOLVED POST-NAV: type=${cred.type}, id=${cred.id}`);
-    log(`!! Current origin: ${location.origin} — if different from requester, this is a bug`);
-    // Send beacon to attacker-controlled endpoint (in real test, localhost logger)
-    // navigator.sendBeacon('/log', JSON.stringify({id: cred.id, origin: location.origin}));
-  } catch (e) {
-    log(`Credential rejected: ${e.name}: ${e.message}`);
-    log('(Expected behavior — credential should not survive navigation)');
-  }
-});
-
-// --- Test 2: FedCM (Federated Credential Management) ---
-document.getElementById('btn-fedcm').addEventListener('click', async () => {
-  log('Starting FedCM get...');
-
-  try {
-    const fedPromise = navigator.credentials.get({
-      identity: {
-        providers: [{
-          configURL: 'https://accounts.example.com/fedcm.json',
-          clientId: 'test-client'
-        }]
-      }
+    const p = navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rpId: location.hostname,
+        timeout: 300000,
+        userVerification: 'preferred',
+        allowCredentials: []
+      },
+      mediation: 'conditional'
     });
 
+    log('Conditional UI active — passkey suggestions in autofill dropdown.');
+
     setTimeout(() => {
-      log('Navigating during FedCM picker...');
-      location.replace('https://example.com');
-    }, 1500);
+      document.getElementById('title').textContent = 'Login to BigBank.com';
+      document.title = 'BigBank.com - Secure Login';
+      try { history.pushState({}, '', '/secure/login'); } catch(e) {}
+      log('Visual context changed to "BigBank" tapi conditional UI tetap bound ke: ' + location.hostname);
+    }, 1000);
 
-    const token = await fedPromise;
-    log(`!! FEDCM TOKEN RESOLVED POST-NAV: ${JSON.stringify(token)}`);
-  } catch (e) {
-    log(`FedCM rejected: ${e.name}: ${e.message}`);
-  }
+    const c = await p;
+    log(`Credential: ${c.id}`);
+    log(`User pikir login ke: BigBank.com`);
+    log(`Sebenarnya autentikasi ke: ${location.hostname}`);
+  } catch (e) { log(`Error: ${e.name}: ${e.message}`); }
 });
 
-// --- Test 3: Password Credential ---
-document.getElementById('btn-password').addEventListener('click', async () => {
-  log('Starting password credential get...');
-
-  const pwPromise = navigator.credentials.get({
-    password: true,
-    mediation: 'required'
-  });
-
-  setTimeout(() => {
-    log('Navigating during password picker...');
-    location.replace('https://example.com');
-  }, 1500);
-
-  try {
-    const cred = await pwPromise;
-    if (cred) {
-      log(`!! PASSWORD CRED RESOLVED: type=${cred.type}, id=${cred.id}`);
-      log(`!! Origin now: ${location.origin}`);
-    }
-  } catch (e) {
-    log(`Password cred rejected: ${e.name}: ${e.message}`);
-  }
-});
+log(`Origin: ${location.origin}`);
+log('Fokus ke field username untuk lihat autofill suggestions');
 </script>
 </body>
 </html>
