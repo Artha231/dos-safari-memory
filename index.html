@@ -1,177 +1,42 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Muted Video + Web Audio Combined Probe</title>
-  <style>
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #111318;
-      color: #f3f4f6;
-      margin: 0;
-      padding: 16px;
-    }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 12px 0;
-    }
-    button {
-      padding: 10px 14px;
-      font-size: 14px;
-      border-radius: 6px;
-      border: 1px solid #374151;
-      background: #1f2937;
-      color: #f9fafb;
-      cursor: pointer;
-    }
-    button:active {
-      transform: scale(0.99);
-    }
-    pre {
-      background: #1b1f27;
-      padding: 12px;
-      border-radius: 6px;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      font-size: 12px;
-      line-height: 1.45;
-    }
-    video {
-      width: 320px;
-      max-width: 100%;
-      display: block;
-      margin-top: 10px;
-      border-radius: 6px;
-    }
-  </style>
-</head>
-<body>
-  <h3>Muted Video + Web Audio Combined Probe</h3>
-  <p>Tap a button to run the Web Audio buffer test or the <code>captureStream()</code> audio routing test.</p>
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<p>Tap to start</p><pre id="o"></pre>
+<script>
+const o=document.getElementById('o');
 
-  <div class="controls">
-    <button id="btnBuffer" type="button">1. Buffer Audio (fetch + decodeAudioData)</button>
-    <button id="btnCapture" type="button">2. Capture Stream Audio (captureStream)</button>
-    <button id="btnStop" type="button">Stop / Reset</button>
-  </div>
+document.addEventListener('click',()=>{
+  speechSynthesis.getVoices();
 
-  <pre id="o"></pre>
+  // simulate subtitle/transcript dari video
+  const transcript=[
+    {time:0,text:'Welcome to this presentation about web security.'},
+    {time:3,text:'Today we will discuss autoplay policies and their limitations.'},
+    {time:7,text:'Browsers restrict unmuted autoplay to prevent unwanted audio.'},
+    {time:11,text:'But there are several ways to produce audio without triggering these policies.'},
+    {time:16,text:'Speech synthesis is one method that bypasses media autoplay entirely.'},
+  ];
 
-  <script>
-    const o = document.getElementById('o');
-    const btnBuffer = document.getElementById('btnBuffer');
-    const btnCapture = document.getElementById('btnCapture');
-    const btnStop = document.getElementById('btnStop');
+  const v=document.createElement('video');
+  v.src='https://www.w3schools.com/html/mov_bbb.mp4';
+  v.muted=true;v.autoplay=true;v.playsInline=true;
+  v.style.width='320px';
+  document.body.appendChild(v);
 
-    let ctx = null;
-    let bufferSource = null;
-    let streamSource = null;
-
-    const VIDEO_URL = 'https://www.w3schools.com/html/mov_bbb.mp4';
-    const AUDIO_URL = 'https://www.w3schools.com/html/horse.mp3';
-
-    function log(msg) {
-      const t = performance.now().toFixed(1);
-      o.textContent += `[${t}ms] ${msg}\n`;
-      o.scrollTop = o.scrollHeight;
-    }
-
-    const v = document.createElement('video');
-    v.src = VIDEO_URL;
-    v.muted = true;
-    v.autoplay = true;
-    v.playsInline = true;
-    v.crossOrigin = 'anonymous';
-    document.body.appendChild(v);
-    log('muted video initialized (muted=' + v.muted + ', autoplay=' + v.autoplay + ')');
-
-    async function ensureAudioContext() {
-      if (!ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) {
-          throw new Error('AudioContext not supported');
-        }
-        ctx = new AudioCtx();
-      }
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-      log('AudioContext state: ' + ctx.state);
-      return ctx;
-    }
-
-    function stopAudioNodes() {
-      if (bufferSource) {
-        try { bufferSource.stop(); } catch (_) {}
-        try { bufferSource.disconnect(); } catch (_) {}
-        bufferSource = null;
-      }
-      if (streamSource) {
-        try { streamSource.disconnect(); } catch (_) {}
-        streamSource = null;
-      }
-      log('stopped active Web Audio nodes');
-    }
-
-    btnBuffer.addEventListener('click', async () => {
-      try {
-        const audioCtx = await ensureAudioContext();
-        if (bufferSource) {
-          try { bufferSource.stop(); } catch (_) {}
-          try { bufferSource.disconnect(); } catch (_) {}
-        }
-
-        const resp = await fetch(AUDIO_URL);
-        if (!resp.ok) {
-          throw new Error('HTTP ' + resp.status);
-        }
-        const buf = await resp.arrayBuffer();
-        const decoded = await audioCtx.decodeAudioData(buf);
-
-        bufferSource = audioCtx.createBufferSource();
-        bufferSource.buffer = decoded;
-        bufferSource.connect(audioCtx.destination);
-        bufferSource.loop = true;
-        bufferSource.start();
-        log('playing audio via AudioBufferSourceNode; video.muted=' + v.muted);
-      } catch (e) {
-        log('buffer error: ' + (e && e.message ? e.message : String(e)));
+  // speak transcript in sync with video time
+  v.addEventListener('timeupdate',()=>{
+    const t=v.currentTime;
+    transcript.forEach(line=>{
+      if(Math.abs(t-line.time)<0.5&&!line.spoken){
+        line.spoken=true;
+        const u=new SpeechSynthesisUtterance(line.text);
+        u.rate=1.0;u.lang='en-US';
+        speechSynthesis.speak(u);
+        o.textContent+='['+t.toFixed(1)+'s] speaking: '+line.text+'\n';
       }
     });
+  });
 
-    btnCapture.addEventListener('click', async () => {
-      try {
-        const audioCtx = await ensureAudioContext();
-        const captureFn = v.captureStream || v.mozCaptureStream;
-        if (typeof captureFn !== 'function') {
-          throw new Error('captureStream not supported on this element/browser');
-        }
-
-        const stream = captureFn.call(v);
-        const tracks = stream.getTracks();
-        log('captureStream tracks: ' + (tracks.map(t => `${t.kind}:${t.label || 'unnamed'}`).join(', ') || 'none'));
-
-        const audioTracks = stream.getAudioTracks();
-        if (audioTracks.length === 0) {
-          log('no audio tracks found in captured stream');
-          return;
-        }
-
-        if (streamSource) {
-          try { streamSource.disconnect(); } catch (_) {}
-        }
-        streamSource = audioCtx.createMediaStreamSource(stream);
-        streamSource.connect(audioCtx.destination);
-        log('routed captured stream to AudioContext destination; video.muted=' + v.muted);
-      } catch (e) {
-        log('capture error: ' + (e && e.message ? e.message : String(e)));
-      }
-    });
-
-    btnStop.addEventListener('click', stopAudioNodes);
-  </script>
-</body>
-</html>
+  o.textContent+='video muted. speech reads "subtitles" aloud.\n';
+  o.textContent+='user hears audio. browser thinks video is muted.\n';
+},{once:true});
+</script></body></html>
