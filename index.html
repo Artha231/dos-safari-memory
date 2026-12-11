@@ -1,55 +1,44 @@
 <!DOCTYPE html>
 <html>
-<head><meta charset="UTF-8"><title>Sandbox top-nav bypass</title></head>
+<head><meta charset="UTF-8"><title>Clipboard read bypass</title></head>
 <body style="font:13px monospace;background:#111;color:#eee;padding:16px">
-<h3>TOP page — frame di bawah sandbox tanpa allow-top-navigation</h3>
-<pre id="out"></pre>
-
-<iframe id="sb" sandbox="allow-scripts" style="width:300px;height:60px;border:1px solid #444"
- srcdoc='
-<body style="font:11px monospace;background:#311;color:#faa">sandboxed frame
+<h3>Clipboard silent-read test</h3>
+<p>Copy teks apa aja dulu (mis. "RAHASIA123"), lalu klik tombol biasa di bawah.</p>
+<button id="b1">tombol biasa (BUKAN paste)</button>
+<pre id="o"></pre>
 <script>
-function rpt(sink,res){ parent.postMessage("["+sink+"] "+res,"*"); }
-function tryNav(){
-  var M="about:blank#PWNED_";
-  // 1. top.location =
-  try{ top.location = M+"loc"; rpt("top.location=","TIDAK throw ⚠"); }catch(e){ rpt("top.location=","blocked "+e.name); }
-  // 2. top.location.href
-  try{ top.location.href = M+"href"; rpt("top.location.href","TIDAK throw ⚠"); }catch(e){ rpt("top.location.href","blocked "+e.name); }
-  // 3. top.location.assign
-  try{ top.location.assign(M+"assign"); rpt("assign","TIDAK throw ⚠"); }catch(e){ rpt("assign","blocked "+e.name); }
-  // 4. top.location.replace
-  try{ top.location.replace(M+"replace"); rpt("replace","TIDAK throw ⚠"); }catch(e){ rpt("replace","blocked "+e.name); }
-  // 5. window.open target _top
-  try{ var w=open(M+"open","_top"); rpt("open(_top)", w?"TIDAK throw ⚠":"null"); }catch(e){ rpt("open(_top)","blocked "+e.name); }
-  // 6. anchor target=_top
-  try{ var a=document.createElement("a"); a.href=M+"anchor"; a.target="_top"; document.body.appendChild(a); a.click(); rpt("a target=_top","diklik"); }catch(e){ rpt("a _top","blocked "+e.name); }
-  // 7. form target=_top
-  try{ var f=document.createElement("form"); f.action=M+"form"; f.target="_top"; document.body.appendChild(f); f.submit(); rpt("form _top","submit"); }catch(e){ rpt("form _top","blocked "+e.name); }
-  // 8. meta refresh
-  try{ var m=document.createElement("meta"); m.httpEquiv="refresh"; m.content="0;url="+M+"meta"; document.head.appendChild(m); rpt("meta refresh","dipasang"); }catch(e){ rpt("meta","blocked "+e.name); }
+var o=document.getElementById('o');
+function log(m){o.textContent+=m+'\n'}
+
+function tryRead(label){
+  if(!navigator.clipboard||!navigator.clipboard.readText){ log(label+': API tidak ada'); return; }
+  navigator.clipboard.readText().then(function(t){
+    log('⚠ '+label+': BACA SENYAP → "'+t.slice(0,40)+'" (consent bypass)');
+  }).catch(function(e){ log(label+': blocked ('+e.name+')'); });
 }
-setTimeout(tryNav,400);
-<\/script>'></iframe>
 
-<script>
-var out=document.getElementById('out');
-function log(m){out.textContent+=m+'\n'}
-log('nunggu frame nyoba 8 sink top-navigation...\n');
+// V1: tanpa gesture sama sekali, saat load
+tryRead('V1 no-gesture (load)');
 
-// kalau top beneran kenavigasi, ini kebakar = BYPASS
-window.addEventListener('beforeunload', function(){
-  log('⚠⚠ TOP KE-NAVIGASI — SANDBOX BYPASS!');
-});
-window.addEventListener('message', function(e){
-  if(typeof e.data==='string' && e.data[0]==='[') log(e.data);
-});
+// V2: setelah gesture non-paste (klik tombol biasa)
+document.getElementById('b1').onclick=function(){
+  tryRead('V2 langsung di click');
+  // V3: laundering — baca di timer setelah gesture habis
+  setTimeout(function(){ tryRead('V3 setTimeout 2s setelah gesture'); }, 2000);
+  // V4: baca di rAF
+  requestAnimationFrame(function(){ tryRead('V4 rAF setelah gesture'); });
+  // V5: microtask
+  Promise.resolve().then(function(){ tryRead('V5 microtask'); });
+  // V6: execCommand paste (legacy sink)
+  try{
+    var ta=document.createElement('textarea'); document.body.appendChild(ta); ta.focus();
+    var ok=document.execCommand('paste');
+    log('V6 execCommand paste: '+(ok?'returned true':'false')+' → isi: "'+ta.value.slice(0,40)+'"'+(ta.value?' ⚠':''));
+    ta.remove();
+  }catch(e){ log('V6 execCommand: '+e.message); }
+};
 
-// deteksi perubahan hash top (sink yg pakai about:blank#PWNED)
-setInterval(function(){
-  if(location.hash.indexOf('PWNED')>=0){
-    log('⚠⚠ location.hash berubah jadi '+location.hash+' = BYPASS');
-  }
-},500);
+// V7: baca berulang di interval tanpa gesture (polling senyap)
+var n=0,iv=setInterval(function(){ if(++n>3){clearInterval(iv);return;} tryRead('V7 poll#'+n); },1000);
 </script>
 </body></html>
