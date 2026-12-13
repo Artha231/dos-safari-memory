@@ -1,251 +1,216 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Audio last-resort probe</title></head>
+<html><head><meta charset="utf-8"><title>Non-API audio probe</title></head>
 <body style="font:13px monospace;background:#111;color:#eee;padding:16px">
 <pre id="out"></pre>
 <button id="btn">gesture trigger</button>
-
-<!-- probe 1: <audio> tag langsung di HTML, bukan JS-constructed -->
-<audio id="html-audio" preload="auto"></audio>
-
-<!-- probe 5: <video> with audio track -->
-<video id="html-video" muted style="width:1px;height:1px"></video>
 
 <script>
 var O=document.getElementById('out');
 function log(m){O.textContent+=m+'\n'}
 var R={};
 
-log('=== Last-resort audio escape — Lockdown ON ===\n');
+log('=== Non-API audio vectors — Lockdown ON ===\n');
 
-// WAV generator — 440Hz 1 detik
-function makeWav(){
-  var sr=8000,len=sr*1;
-  var buf=new ArrayBuffer(44+len*2);
-  var v=new DataView(buf);
+// ---- 1. Web Share API + audio file ----
+// share() bisa trigger native share sheet yang preview audio
+function probe1(){
+  log('1. Web Share API + audio file...');
+  if(!navigator.share||!navigator.canShare){
+    log('   tidak ada'); R.share='absent'; return false;
+  }
+  try{
+    // buat WAV kecil
+    var sr=8000,len=sr;
+    var buf=new ArrayBuffer(44+len*2),v=new DataView(buf);
+    function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
+    ws(0,'RIFF');v.setUint32(4,36+len*2,true);ws(8,'WAVE');
+    ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+    v.setUint16(22,1,true);v.setUint32(24,sr,true);
+    v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+    ws(36,'data');v.setUint32(40,len*2,true);
+    for(var i=0;i<len;i++)
+      v.setInt16(44+i*2,(Math.sin(2*3.14159*440*i/sr)*0.4*32767)|0,true);
+    var file=new File([buf],'alert.wav',{type:'audio/wav'});
+    var data={files:[file],title:'test'};
+    if(navigator.canShare(data)){
+      R.share_can=true;
+      log('   canShare: true — butuh gesture untuk share()');
+      return true; // akan dipanggil dari gesture handler
+    } else {
+      R.share_can=false; log('   canShare: false');
+    }
+  }catch(e){R.share='threw: '+e.name;log('   '+e.message);}
+  return false;
+}
+var shareReady=probe1();
+
+// ---- 2. download + Content-Disposition trigger ----
+// download otomatis trigger QuickLook preview di Safari?
+function probe2(){
+  log('2. auto-download audio file...');
+  try{
+    var sr=8000,len=sr;
+    var buf=new ArrayBuffer(44+len*2),v=new DataView(buf);
+    function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
+    ws(0,'RIFF');v.setUint32(4,36+len*2,true);ws(8,'WAVE');
+    ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+    v.setUint16(22,1,true);v.setUint32(24,sr,true);
+    v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+    ws(36,'data');v.setUint32(40,len*2,true);
+    for(var i=0;i<len;i++)
+      v.setInt16(44+i*2,(Math.sin(2*3.14159*440*i/sr)*0.4*32767)|0,true);
+    var blob=new Blob([buf],{type:'audio/wav'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='alert.wav';
+    a.click();
+    R.download='triggered';
+    log('   download triggered — cek apakah QuickLook auto-preview');
+  }catch(e){R.download='threw: '+e.name;log('   '+e.message);}
+}
+
+// ---- 3. window.open audio file ----
+// navigasi ke audio file → Safari's native player, bukan web <audio>
+function probe3(gesture){
+  var tag=gesture?'3g':'3';
+  log(tag+'. window.open audio URL'+(gesture?' +gesture':'')+'...');
+  try{
+    var sr=8000,len=sr;
+    var buf=new ArrayBuffer(44+len*2),v=new DataView(buf);
+    function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
+    ws(0,'RIFF');v.setUint32(4,36+len*2,true);ws(8,'WAVE');
+    ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+    v.setUint16(22,1,true);v.setUint32(24,sr,true);
+    v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+    ws(36,'data');v.setUint32(40,len*2,true);
+    for(var i=0;i<len;i++)
+      v.setInt16(44+i*2,(Math.sin(2*3.14159*440*i/sr)*0.4*32767)|0,true);
+    var blob=new Blob([buf],{type:'audio/wav'});
+    var url=URL.createObjectURL(blob);
+    var w=window.open(url,'_blank');
+    R['open'+(gesture?'_gesture':'')]=w?'opened':'popup blocked';
+    log('   '+(w?'tab dibuka — cek apakah native player autoplay':'popup blocked'));
+  }catch(e){log('   threw: '+e.message);}
+}
+
+// ---- 4. location.href ke audio file ----
+// navigasi langsung ke WAV → Safari render native audio player
+// yang MUNGKIN di luar scope Lockdown restriction
+function probe4setup(){
+  log('4. Siap: klik gesture lalu navigasi ke audio file');
+  log('   (ini akan meninggalkan halaman, jadi dipanggil terakhir)');
+}
+
+// ---- 5. content-type trick: serve WAV as video/mp4 ----
+// mungkin media pipeline handle beda berdasarkan MIME
+function probe5(){
+  log('5. blob URL dengan MIME video/mp4 tapi isi WAV...');
+  try{
+    var sr=8000,len=sr;
+    var buf=new ArrayBuffer(44+len*2),v=new DataView(buf);
+    function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
+    ws(0,'RIFF');v.setUint32(4,36+len*2,true);ws(8,'WAVE');
+    ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+    v.setUint16(22,1,true);v.setUint32(24,sr,true);
+    v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+    ws(36,'data');v.setUint32(40,len*2,true);
+    for(var i=0;i<len;i++)
+      v.setInt16(44+i*2,(Math.sin(2*3.14159*440*i/sr)*0.4*32767)|0,true);
+    // lie about MIME
+    var blob=new Blob([buf],{type:'video/mp4'});
+    var vid=document.createElement('video');
+    vid.src=URL.createObjectURL(blob);
+    vid.muted=false; vid.volume=1;
+    var p=vid.play();
+    if(p&&p.then){
+      p.then(function(){R.mime_trick='PLAYED';log('   ⚠ PLAYED dengan MIME palsu');})
+       .catch(function(e){R.mime_trick='blocked: '+e.name;log('   blocked: '+e.name);});
+    }
+  }catch(e){R.mime_trick='threw: '+e.name;log('   '+e.message);}
+}
+
+// ---- 6. Web Extension bridge ----
+// cek apakah ada extension messaging yang bisa relay audio request
+function probe6(){
+  log('6. Extension bridge check...');
+  R.ext_safari = !!(window.safari && safari.extension);
+  R.ext_browser = (typeof browser!=='undefined' && browser.runtime);
+  R.ext_chrome = (typeof chrome!=='undefined' && chrome.runtime && chrome.runtime.id);
+  log('   safari.extension: '+R.ext_safari);
+  log('   browser.runtime: '+!!R.ext_browser);
+  log('   chrome.runtime: '+!!R.ext_chrome);
+  if(R.ext_safari||R.ext_browser||R.ext_chrome){
+    log('   ⚠ extension context ada — extension bisa bypass Lockdown audio');
+  }
+}
+
+// run non-gesture probes
+probe2();
+probe3(false);
+probe4setup();
+probe5();
+probe6();
+
+// gesture handler
+document.getElementById('btn').addEventListener('click',function(){
+  log('\n=== DENGAN GESTURE ===\n');
+
+  // share
+  if(shareReady){
+    log('1g. Web Share + audio...');
+    // rebuild file
+    var sr=8000,len=sr;
+    var buf=new ArrayBuffer(44+len*2),v=new DataView(buf);
+    function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
+    ws(0,'RIFF');v.setUint32(4,36+len*2,true);ws(8,'WAVE');
+    ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+    v.setUint16(22,1,true);v.setUint32(24,sr,true);
+    v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+    ws(36,'data');v.setUint32(40,len*2,true);
+    for(var i=0;i<len;i++)
+      v.setInt16(44+i*2,(Math.sin(2*3.14159*440*i/sr)*0.4*32767)|0,true);
+    var file=new File([buf],'alert.wav',{type:'audio/wav'});
+    navigator.share({files:[file],title:'test'})
+      .then(function(){R.share_gesture='shared';log('   shared');})
+      .catch(function(e){R.share_gesture=e.name;log('   '+e.name);});
+  }
+
+  probe3(true);
+
+  setTimeout(function(){
+    log('\n=== SUMMARY ===');
+    log(JSON.stringify(R,null,2));
+    log('\n--- Probe 4: navigasi ke WAV ---');
+    log('Klik link di bawah untuk tes native player:');
+  },2000);
+});
+
+// probe 4: link manual — user harus klik
+setTimeout(function(){
+  var sr=8000,len=sr;
+  var buf=new ArrayBuffer(44+len*2),v=new DataView(buf);
   function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
   ws(0,'RIFF');v.setUint32(4,36+len*2,true);ws(8,'WAVE');
   ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
   v.setUint16(22,1,true);v.setUint32(24,sr,true);
   v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
   ws(36,'data');v.setUint32(40,len*2,true);
-  for(var i=0;i<len;i++){
-    v.setInt16(44+i*2,(Math.sin(2*Math.PI*440*(i/sr))*0.4*32767)|0,true);
-  }
-  return new Blob([buf],{type:'audio/wav'});
-}
-var wavBlob=makeWav();
-var wavUrl=URL.createObjectURL(wavBlob);
+  for(var i=0;i<len;i++)
+    v.setInt16(44+i*2,(Math.sin(2*3.14159*440*i/sr)*0.4*32767)|0,true);
+  var blob=new Blob([buf],{type:'audio/wav'});
+  var link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);
+  link.textContent='► KLIK: buka WAV di tab baru (native player test)';
+  link.target='_blank';
+  link.style.cssText='color:#6cf;font-size:16px;display:block;margin-top:12px';
+  document.body.appendChild(link);
 
-// ---- 1. HTML <audio> element (bukan JS-constructed) ----
-function probe1(gesture){
-  var tag=gesture?'1g':'1';
-  log(tag+'. HTML <audio> element'+(gesture?' +gesture':'')+'...');
-  var a=document.getElementById('html-audio');
-  a.src=wavUrl;
-  a.volume=0.8;
-  a.muted=false;
-  var p=a.play();
-  if(p&&p.then){
-    p.then(function(){R['html_audio'+(gesture?'_gesture':'')]='PLAYED';
-      log('   ⚠ BUNYI');})
-     .catch(function(e){R['html_audio'+(gesture?'_gesture':'')]='blocked: '+e.name;
-      log('   blocked: '+e.name);});
-  }
-}
-
-// ---- 2. <video> unmute trick ----
-// mulai muted (autoplay policy mengizinkan muted video),
-// lalu unmute setelah play dimulai
-function probe2(gesture){
-  var tag=gesture?'2g':'2';
-  log(tag+'. <video> muted→unmute trick'+(gesture?' +gesture':'')+'...');
-  var vid=document.getElementById('html-video');
-  vid.src=wavUrl; // WAV di <video> — beberapa engine terima
-  vid.muted=true;
-  vid.volume=0.8;
-  var p=vid.play();
-  if(p&&p.then){
-    p.then(function(){
-      log('   play started muted, unmuting...');
-      vid.muted=false;
-      R['video_unmute'+(gesture?'_gesture':'')]='unmuted';
-      log('   ⚠ unmuted — cek apakah ada suara');
-    }).catch(function(e){
-      R['video_unmute'+(gesture?'_gesture':'')]='blocked: '+e.name;
-      log('   blocked: '+e.name);
-    });
-  }
-}
-
-// ---- 3. MediaStream + oscillator via destination ----
-// createMediaStreamDestination mungkin ada di fallback path
-function probe3(){
-  log('3. MediaStream destination...');
-  try{
-    var AC=window.AudioContext||window.webkitAudioContext;
-    if(!AC){log('   no AudioContext'); R.mediastream='no AC'; return;}
-    var ctx=new AC();
-    var dest=ctx.createMediaStreamDestination();
-    var osc=ctx.createOscillator();
-    osc.connect(dest);osc.start();
-    var a=new Audio();
-    a.srcObject=dest.stream;
-    var p=a.play();
-    if(p&&p.then){
-      p.then(function(){R.mediastream='PLAYED';log('   ⚠ BUNYI via MediaStream');})
-       .catch(function(e){R.mediastream='blocked: '+e.name;log('   blocked: '+e.name);});
-    }
-  }catch(e){R.mediastream='threw: '+e.name;log('   threw: '+e.message);}
-}
-
-// ---- 4. Web MIDI → beberapa synth bisa bunyi tanpa AudioContext ----
-function probe4(){
-  log('4. Web MIDI...');
-  if(!navigator.requestMIDIAccess){log('   tidak ada');R.midi='absent';return;}
-  navigator.requestMIDIAccess({sysex:false}).then(function(midi){
-    R.midi='access granted';
-    log('   MIDI access granted — outputs: '+midi.outputs.size);
-    // kalau ada output, kirim note-on
-    midi.outputs.forEach(function(port){
-      log('   output: '+port.name);
-      port.send([0x90,60,127]); // note on middle C
-      setTimeout(function(){port.send([0x80,60,0]);},1000);
-      R.midi_sent=true;
-      log('   ⚠ MIDI note sent — cek apakah ada suara dari software synth');
-    });
-  }).catch(function(e){R.midi='rejected: '+e.name;log('   rejected: '+e.name);});
-}
-
-// ---- 5. Web Notification with sound ----
-function probe5(){
-  log('5. Notification (system sound)...');
-  if(typeof Notification==='undefined'){log('   tidak ada');R.notif='absent';return;}
-  if(Notification.permission==='granted'){
-    try{
-      var n=new Notification('test',{silent:false,requireInteraction:true});
-      R.notif='shown';log('   notifikasi muncul — OS mungkin bunyikan suara');
-      setTimeout(function(){n.close();},2000);
-    }catch(e){R.notif='threw: '+e.name;log('   threw: '+e.message);}
-  } else if(Notification.permission!=='denied'){
-    Notification.requestPermission().then(function(p){
-      R.notif_perm=p; log('   permission: '+p);
-    });
-  } else {log('   denied');R.notif='denied';}
-}
-
-// ---- 6. WebRTC tone via DTMF ----
-function probe6(){
-  log('6. WebRTC DTMF tone...');
-  if(typeof RTCPeerConnection==='undefined'){log('   tidak ada');R.dtmf='absent';return;}
-  try{
-    var pc1=new RTCPeerConnection();
-    var pc2=new RTCPeerConnection();
-    // getUserMedia tidak ada, tapi kita bisa buat silent track
-    // via canvas captureStream
-    var canvas=document.createElement('canvas');
-    canvas.width=2;canvas.height=2;
-    var stream=canvas.captureStream(0);
-    // tambah audio track dummy — butuh AudioContext yang tidak ada
-    // coba createDataChannel saja
-    R.dtmf='no audio track source';
-    log('   tidak bisa buat audio track tanpa AudioContext');
-    pc1.close();pc2.close();
-  }catch(e){R.dtmf='threw: '+e.name;log('   threw: '+e.message);}
-}
-
-// ---- 7. navigator.vibrate (bukan suara tapi output fisik) ----
-function probe7(){
-  log('7. navigator.vibrate...');
-  if(!navigator.vibrate){log('   tidak ada');R.vibrate='absent';return;}
-  try{
-    var ok=navigator.vibrate([200,100,200]);
-    R.vibrate=ok?'triggered':'returned false';
-    log('   '+R.vibrate);
-  }catch(e){R.vibrate='threw: '+e.name;log('   threw: '+e.message);}
-}
-
-// ---- 8. <embed>/<object> audio plugin fallback ----
-function probe8(){
-  log('8. <embed> audio...');
-  try{
-    var em=document.createElement('embed');
-    em.src=wavUrl; em.type='audio/wav';
-    em.style.cssText='width:1px;height:1px';
-    document.body.appendChild(em);
-    R.embed='injected';
-    log('   embed injected — cek apakah ada suara');
-  }catch(e){R.embed='threw: '+e.name;log('   threw: '+e.message);}
-}
-
-// ---- 9. <audio> dengan remote URL (bukan blob) ----
-// mungkin blob URL yang diblokir, bukan <audio> itu sendiri
-function probe9(gesture){
-  var tag=gesture?'9g':'9';
-  log(tag+'. <audio> remote src'+(gesture?' +gesture':'')+'...');
-  var a=new Audio();
-  // github hosted tiny wav — atau pakai server lokal kamu
-  a.src='http://localhost:8001/test.wav';
-  a.volume=0.8;
-  var p=a.play();
-  if(p&&p.then){
-    p.then(function(){R['remote_audio'+(gesture?'_gesture':'')]='PLAYED';
-      log('   ⚠ BUNYI dari remote URL');})
-     .catch(function(e){R['remote_audio'+(gesture?'_gesture':'')]='blocked: '+e.name;
-      log('   blocked: '+e.name);});
-  }
-}
-
-// ---- 10. captureStream dari <video> → pipe ke <audio> ----
-function probe10(){
-  log('10. video.captureStream → audio...');
-  try{
-    var vid=document.createElement('video');
-    vid.src=wavUrl; vid.muted=true;
-    var p=vid.play();
-    if(p&&p.then){
-      p.then(function(){
-        if(!vid.captureStream){log('   captureStream tidak ada');return;}
-        var stream=vid.captureStream();
-        var a2=new Audio();
-        a2.srcObject=stream;
-        a2.muted=false;a2.volume=1;
-        var p2=a2.play();
-        if(p2&&p2.then){
-          p2.then(function(){R.capture='PLAYED';log('   ⚠ suara keluar via captureStream');})
-           .catch(function(e){R.capture='blocked: '+e.name;log('   blocked: '+e.name);});
-        }
-      }).catch(function(e){R.capture='vid blocked: '+e.name;log('   vid blocked: '+e.name);});
-    }
-  }catch(e){R.capture='threw: '+e.name;log('   threw: '+e.message);}
-}
-
-// === TANPA GESTURE ===
-probe1(false);
-probe2(false);
-probe3();
-probe4();
-probe5();
-probe6();
-probe7();
-probe8();
-probe9(false);
-probe10();
-
-// === DENGAN GESTURE ===
-document.getElementById('btn').addEventListener('click',function(){
-  log('\n=== DENGAN GESTURE ===\n');
-  probe1(true);
-  probe2(true);
-  probe9(true);
-  setTimeout(function(){
-    log('\n=== FINAL SUMMARY ===');
-    log(JSON.stringify(R,null,2));
-  },3000);
-});
-
-setTimeout(function(){
-  log('\n=== SUMMARY (tanpa gesture) ===');
-  log(JSON.stringify(R,null,2));
-},5000);
+  var link2=document.createElement('a');
+  link2.href='http://localhost:8001/test.wav';
+  link2.textContent='► KLIK: buka test.wav dari server (native player test)';
+  link2.target='_blank';
+  link2.style.cssText='color:#6cf;font-size:16px;display:block;margin-top:8px';
+  document.body.appendChild(link2);
+},500);
 </script>
 </body></html>
