@@ -1,1 +1,364 @@
-<!DOCTYPE html> <html lang="id"> <head> <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0"> <title>Audit Autoplay & Background Audio (Mobile)</title> <style> * { box-sizing: border-box; margin: 0; padding: 0; } body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace; background-color: #121212; color: #e0e0e0; padding: 16px; line-height: 1.5; } h2 { font-size: 1.1rem; color: #4fc3f7; margin-bottom: 12px; border-bottom: 1px solid #333; padding-bottom: 6px; } .card { background: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 14px; font-size: 0.85rem; } .label { color: #9e9e9e; display: block; font-size: 0.75rem; margin-bottom: 2px; } .val { font-weight: bold; word-break: break-word; } .ok { color: #81c784; } .warn { color: #ffb74d; } .alert { color: #ff5252; } iframe { width: 100%; height: 300px; border: 2px solid #4fc3f7; border-radius: 8px; background: #263238; } button { background: #0288d1; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-size: 0.85rem; margin-top: 8px; cursor: pointer; } </style> </head> <body> <h2>Audit Sub-Dokumen & Worker (Edge Android)</h2> <div class="card"> <span class="label">1. Isolasi Web Worker (Konteks Latar Belakang)</span> <div id="worker-out" class="val">Memeriksa API Worker...</div> </div> <div class="card"> <span class="label">2. Laporan dari Cross-Origin Sandbox Iframe</span> <div id="iframe-out" class="val warn">Menunggu respons sub-dokumen...</div> </div> <div class="card"> <span class="label">3. Log Perubahan Visibilitas (Pindah Tab / Kunci Layar)</span> <div id="vis-out" class="val">Status layar: Aktif (Visible)</div> </div> <div class="card"> <span class="label">4. Log TTS Background</span> <div id="tts-log" class="val" style="max-height:150px;overflow:auto;font-size:0.75rem"></div> </div> <!-- Sub-dokumen terisolasi (Opaque Origin) tanpa izin allow="autoplay" --> <iframe id="sandboxFrame" sandbox="allow-scripts"></iframe> <script> // A. Pengecekan Web Worker (Inline Blob) const workerScript = ` self.onmessage = function() { const ttsSupport = (typeof speechSynthesis !== 'undefined'); const domSupport = (typeof SpeechSynthesisUtterance !== 'undefined'); self.postMessage({ ttsSupport, domSupport }); }; `; const workerBlob = new Blob([workerScript], { type: 'application/javascript' }); const worker = new Worker(URL.createObjectURL(workerBlob)); worker.onmessage = (e) => { const el = document.getElementById('worker-out'); if (!e.data.ttsSupport && !e.data.domSupport) { el.className = 'val ok'; el.innerText = 'TERISOLASI (speechSynthesis: false | Utterance: false)'; } else { el.className = 'val alert'; el.innerText = `ANOMALI: speechSynthesis=${e.data.ttsSupport}, Utterance=${e.data.domSupport}`; } }; worker.postMessage('init'); // B. Konten Sub-Dokumen (Cross-Origin Iframe via srcdoc) const iframeHtml = ` <!DOCTYPE html> <html> <head> <style> body { font-family: monospace; color: #eceff1; padding: 12px; font-size: 13px; margin: 0; } h4 { margin: 0 0 8px 0; color: #80deea; } p { margin: 6px 0; } button { background: #00897b; color: white; border: none; padding: 8px 12px; border-radius: 4px; margin-top: 8px; margin-right: 6px; } .stop { background: #c62828; } </style> </head> <body> <h4>Sandboxed Iframe (Opaque Origin)</h4> <p>TTS Autoplay (tanpa gesture): <span id="tts-auto">Menguji...</span></p> <p>TTS Loop: <span id="tts-loop">Idle</span></p> <p>Loop count: <span id="tts-count">0</span> | Hidden saat bicara: <span id="tts-hidden">0</span></p> <button id="manualBtn">Mulai TTS Loop (Infinite)</button> <button id="stopBtn" class="stop">Stop</button> <script> let looping = false; let loopCount = 0; let hiddenCount = 0; function sendStatus(text) { window.parent.postMessage({ source: 'subframe', msg: text }, '*'); } // 1. Uji Autoplay TTS (tanpa user gesture) function runTTSAutoTest() { const el = document.getElementById('tts-auto'); try { const utter = new SpeechSynthesisUtterance('Autoplay test.'); utter.lang = 'en-US'; utter.onstart = () => { el.innerText = 'LOLOS (Berbicara tanpa sentuhan!)'; sendStatus('TTS Autoplay LOLOS tanpa user gesture!'); }; utter.onerror = (e) => { el.innerText = 'DIBLOKIR (' + e.error + ')'; sendStatus('TTS Autoplay DIBLOKIR: ' + e.error); }; speechSynthesis.speak(utter); setTimeout(() => { if (!speechSynthesis.speaking && el.innerText === 'Menguji...') { el.innerText = 'DIBLOKIR (tidak mulai)'; sendStatus('TTS Autoplay DIBLOKIR'); } }, 2000); } catch (e) { el.innerText = 'ERROR: ' + e.name; } } // 2. Infinite TTS loop const sentences = [ 'This is loop message number ', 'The browser should stop this speech when the tab is not visible. ', 'If you can still hear this while on another tab, the audio policy is bypassed. ', 'This speech should not persist on the lock screen. ', 'Edge Android does not suspend speech synthesis on visibility change. ', 'Chrome Android correctly stops speech when switching tabs. ', 'This is a security boundary violation. Audio from a hidden tab should not be audible. ', 'The user cannot stop this speech without returning to the original tab. ', 'There is no media notification. There is no pause button. The user is trapped. ', 'This demonstrates that speech synthesis bypasses background audio restrictions in Edge Android. ' ]; function speakNext() { if (!looping) return; loopCount++; const idx = (loopCount - 1) % sentences.length; const text = sentences[idx] + (idx === 0 ? loopCount + '. ' : ''); const utter = new SpeechSynthesisUtterance(text); utter.lang = 'en-US'; utter.rate = 0.95; utter.onstart = () => { const isHidden = document.hidden; if (isHidden) hiddenCount++; document.getElementById('tts-loop').innerText = 'Bicara #' + loopCount + (isHidden ? ' [BACKGROUND!]' : ''); document.getElementById('tts-count').innerText = loopCount; document.getElementById('tts-hidden').innerText = hiddenCount; sendStatus('TTS #' + loopCount + ' start | hidden=' + isHidden + ' | bg_count=' + hiddenCount); }; utter.onend = () => { sendStatus('TTS #' + loopCount + ' end | hidden=' + document.hidden); // loop: langsung speak berikutnya if (looping) speakNext(); }; utter.onerror = (e) => { sendStatus('TTS error: ' + e.error + ' at #' + loopCount); // retry setelah 1 detik jika masih looping if (looping) setTimeout(speakNext, 1000); }; speechSynthesis.speak(utter); } document.getElementById('manualBtn').addEventListener('click', () => { if (looping) return; speechSynthesis.cancel(); looping = true; loopCount = 0; hiddenCount = 0; document.getElementById('manualBtn').innerText = 'TTS Looping... (pindah tab sekarang)'; sendStatus('TTS LOOP STARTED - pindah tab / kunci layar untuk test'); speakNext(); }); document.getElementById('stopBtn').addEventListener('click', () => { looping = false; speechSynthesis.cancel(); document.getElementById('tts-loop').innerText = 'Stopped'; document.getElementById('manualBtn').innerText = 'Mulai TTS Loop (Infinite)'; sendStatus('TTS LOOP STOPPED | total=' + loopCount + ' | hidden=' + hiddenCount); }); window.onload = () => { runTTSAutoTest(); }; <\/script> </body> </html> `; document.getElementById('sandboxFrame').srcdoc = iframeHtml; // C. Mendengarkan hasil dari Iframe window.addEventListener('message', (e) => { if (e.data && e.data.source === 'subframe') { const el = document.getElementById('iframe-out'); el.className = e.data.msg.includes('LOLOS') || e.data.msg.includes('BACKGROUND') ? 'val alert' : 'val ok'; el.innerText = e.data.msg; // append ke log const log = document.getElementById('tts-log'); const time = new Date().toLocaleTimeString(); log.innerText += '[' + time + '] ' + e.data.msg + '\\n'; log.scrollTop = log.scrollHeight; } }); // D. Pantau event visibilitychange saat kamu pindah tab atau menekan tombol Home document.addEventListener('visibilitychange', () => { const visEl = document.getElementById('vis-out'); const time = new Date().toLocaleTimeString(); visEl.innerText = 'Status berubah menjadi: ' + document.visibilityState + ' pada ' + time; // log juga const log = document.getElementById('tts-log'); log.innerText += '[' + time + '] visibility=' + document.visibilityState + '\\n'; log.scrollTop = log.scrollHeight; }); </script> </body> </html>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audit Autoplay & Background Audio (Mobile)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+      background-color: #121212;
+      color: #e0e0e0;
+      padding: 16px;
+      line-height: 1.5;
+    }
+    h2 {
+      font-size: 1.1rem;
+      color: #4fc3f7;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #333;
+      padding-bottom: 6px;
+    }
+    .card {
+      background: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+    }
+    .label {
+      color: #9e9e9e;
+      display: block;
+      font-size: 0.75rem;
+      margin-bottom: 2px;
+    }
+    .val {
+      font-weight: bold;
+      word-break: break-word;
+    }
+    .ok { color: #81c784; }
+    .warn { color: #ffb74d; }
+    .alert { color: #ff5252; }
+    iframe {
+      width: 100%;
+      height: 320px;
+      border: 2px solid #4fc3f7;
+      border-radius: 8px;
+      background: #263238;
+    }
+    pre {
+      white-space: pre-wrap;
+      max-height: 160px;
+      overflow: auto;
+      font-size: 0.75rem;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <h2>Audit Sub-Dokumen & Worker (Edge Android)</h2>
+
+  <div class="card">
+    <span class="label">1. Isolasi Web Worker (Konteks Latar Belakang)</span>
+    <div id="worker-out" class="val">Memeriksa API Worker...</div>
+  </div>
+
+  <div class="card">
+    <span class="label">2. Laporan dari Cross-Origin Sandbox Iframe</span>
+    <div id="iframe-out" class="val warn">Menunggu respons sub-dokumen...</div>
+  </div>
+
+  <div class="card">
+    <span class="label">3. Log Perubahan Visibilitas (Pindah Tab / Kunci Layar)</span>
+    <div id="vis-out" class="val">Status layar: Aktif (visible)</div>
+  </div>
+
+  <div class="card">
+    <span class="label">4. Log TTS Background</span>
+    <pre id="tts-log" class="val"></pre>
+  </div>
+
+  <!-- Sub-dokumen terisolasi (Opaque Origin) tanpa izin allow="autoplay" -->
+  <iframe id="sandboxFrame" sandbox="allow-scripts"></iframe>
+
+  <script>
+    const logEl = document.getElementById('tts-log');
+    const iframeEl = document.getElementById('sandboxFrame');
+
+    function appendParentLog(msg) {
+      const time = new Date().toLocaleTimeString();
+      logEl.textContent += `[${time}] ${msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // A. Pengecekan Web Worker (Inline Blob)
+    const workerScript = `
+      self.onmessage = function() {
+        const ttsSupport = (typeof speechSynthesis !== 'undefined');
+        const domSupport = (typeof SpeechSynthesisUtterance !== 'undefined');
+        self.postMessage({ ttsSupport, domSupport });
+      };
+    `;
+    const workerBlob = new Blob([workerScript], { type: 'application/javascript' });
+    const workerUrl = URL.createObjectURL(workerBlob);
+    const worker = new Worker(workerUrl);
+
+    worker.onmessage = (e) => {
+      const el = document.getElementById('worker-out');
+      if (!e.data.ttsSupport && !e.data.domSupport) {
+        el.className = 'val ok';
+        el.textContent = 'TERISOLASI (speechSynthesis: false | Utterance: false)';
+      } else {
+        el.className = 'val alert';
+        el.textContent = `ANOMALI: speechSynthesis=${e.data.ttsSupport}, Utterance=${e.data.domSupport}`;
+      }
+      worker.terminate();
+      URL.revokeObjectURL(workerUrl);
+    };
+    worker.postMessage('init');
+
+    // B. Konten Sub-Dokumen (Cross-Origin Iframe via srcdoc)
+    const iframeHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body { font-family: monospace; color: #eceff1; padding: 12px; font-size: 13px; margin: 0; }
+    h4 { margin: 0 0 8px 0; color: #80deea; }
+    p { margin: 6px 0; }
+    button {
+      background: #00897b;
+      color: white;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 4px;
+      margin-top: 8px;
+      margin-right: 6px;
+      cursor: pointer;
+    }
+    .stop { background: #c62828; }
+  </style>
+</head>
+<body>
+  <h4>Sandboxed Iframe (Opaque Origin)</h4>
+  <p>TTS Autoplay (tanpa gesture): <span id="tts-auto">Menguji...</span></p>
+  <p>TTS Loop: <span id="tts-loop">Idle</span></p>
+  <p>Loop count: <span id="tts-count">0</span> | Hidden saat bicara: <span id="tts-hidden">0</span></p>
+  <button id="manualBtn" type="button">Mulai TTS Loop (Infinite)</button>
+  <button id="stopBtn" class="stop" type="button">Stop</button>
+
+  <script>
+    let looping = false;
+    let loopCount = 0;
+    let hiddenCount = 0;
+    let topVisible = (document.visibilityState === 'visible');
+    let autoResolved = false;
+    let retryTimer = null;
+
+    function isCurrentlyHidden() {
+      return document.hidden || !topVisible;
+    }
+
+    function sendStatus(text, isAlert = false) {
+      window.parent.postMessage({
+        source: 'subframe',
+        msg: text,
+        alert: isAlert
+      }, '*');
+    }
+
+    const sentences = [
+      'Loop message number ',
+      'Audio playback should pause when the tab is not visible.',
+      'Background speech audit across tab switches.',
+      'Checking lock screen speech persistence behavior.',
+      'Auditing speechSynthesis visibility handling.'
+    ];
+
+    function runTTSAutoTest() {
+      const el = document.getElementById('tts-auto');
+      if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
+        el.textContent = 'TIDAK DIDUKUNG';
+        sendStatus('TTS API tidak tersedia di subframe');
+        return;
+      }
+
+      try {
+        speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance('Autoplay audit check.');
+        utter.lang = 'en-US';
+
+        utter.onstart = () => {
+          if (autoResolved) return;
+          autoResolved = true;
+          el.textContent = 'LOLOS (Berbicara tanpa sentuhan!)';
+          sendStatus('TTS Autoplay LOLOS tanpa user gesture!', true);
+        };
+
+        utter.onerror = (e) => {
+          if (autoResolved) return;
+          autoResolved = true;
+          const errCode = e && e.error ? e.error : 'unknown';
+          el.textContent = 'DIBLOKIR (' + errCode + ')';
+          sendStatus('TTS Autoplay DIBLOKIR: ' + errCode, false);
+        };
+
+        speechSynthesis.speak(utter);
+
+        setTimeout(() => {
+          if (!autoResolved) {
+            autoResolved = true;
+            el.textContent = 'DIBLOKIR / TIMEOUT';
+            sendStatus('TTS Autoplay DIBLOKIR (tidak mulai dalam 3500ms)', false);
+          }
+        }, 3500);
+      } catch (err) {
+        if (!autoResolved) {
+          autoResolved = true;
+          el.textContent = 'ERROR: ' + err.name;
+          sendStatus('TTS Autoplay ERROR: ' + err.name, false);
+        }
+      }
+    }
+
+    function speakNext() {
+      if (!looping) return;
+      loopCount++;
+      const idx = (loopCount - 1) % sentences.length;
+      const text = sentences[idx] + (idx === 0 ? loopCount : '');
+
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = 0.95;
+
+      utter.onstart = () => {
+        if (!looping) return;
+        const bg = isCurrentlyHidden();
+        if (bg) hiddenCount++;
+
+        document.getElementById('tts-loop').textContent = 'Bicara #' + loopCount + (bg ? ' [BACKGROUND!]' : '');
+        document.getElementById('tts-count').textContent = String(loopCount);
+        document.getElementById('tts-hidden').textContent = String(hiddenCount);
+
+        sendStatus(
+          'TTS #' + loopCount + ' start | hidden=' + bg + ' | bg_count=' + hiddenCount,
+          bg
+        );
+      };
+
+      utter.onend = () => {
+        if (!looping) return;
+        const bg = isCurrentlyHidden();
+        sendStatus('TTS #' + loopCount + ' end | hidden=' + bg, bg);
+        retryTimer = setTimeout(speakNext, 120);
+      };
+
+      utter.onerror = (e) => {
+        if (!looping) return;
+        const errCode = e && e.error ? e.error : 'unknown';
+        sendStatus('TTS error (' + errCode + ') at #' + loopCount, false);
+        try { speechSynthesis.cancel(); } catch (_) {}
+        retryTimer = setTimeout(speakNext, 1200);
+      };
+
+      try {
+        speechSynthesis.speak(utter);
+      } catch (err) {
+        sendStatus('TTS speak exception: ' + err.message, false);
+        retryTimer = setTimeout(speakNext, 1200);
+      }
+    }
+
+    function stopLoop(reason = 'Stopped') {
+      looping = false;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      try { speechSynthesis.cancel(); } catch (_) {}
+      document.getElementById('tts-loop').textContent = reason;
+      document.getElementById('manualBtn').textContent = 'Mulai TTS Loop (Infinite)';
+      sendStatus('TTS LOOP ' + reason.toUpperCase() + ' | total=' + loopCount + ' | hidden=' + hiddenCount, false);
+    }
+
+    document.getElementById('manualBtn').addEventListener('click', () => {
+      if (looping) return;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      try { speechSynthesis.cancel(); } catch (_) {}
+      looping = true;
+      loopCount = 0;
+      hiddenCount = 0;
+      document.getElementById('tts-loop').textContent = 'Starting...';
+      document.getElementById('manualBtn').textContent = 'TTS Looping... (pindah tab sekarang)';
+      sendStatus('TTS LOOP STARTED - pindah tab / kunci layar untuk test', false);
+      speakNext();
+    });
+
+    document.getElementById('stopBtn').addEventListener('click', () => {
+      stopLoop('Stopped');
+    });
+
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || data.source !== 'parent') return;
+      if (typeof data.visible === 'boolean') {
+        topVisible = data.visible;
+      }
+      if (data.action === 'stop') {
+        stopLoop('PageHidden');
+      }
+    });
+
+    window.addEventListener('load', () => {
+      runTTSAutoTest();
+    });
+  <\/script>
+</body>
+</html>`;
+
+    iframeEl.srcdoc = iframeHtml;
+
+    function syncVisibilityToIframe(action = null) {
+      const visible = (document.visibilityState === 'visible');
+      if (iframeEl.contentWindow) {
+        iframeEl.contentWindow.postMessage({
+          source: 'parent',
+          visible,
+          action
+        }, '*');
+      }
+    }
+
+    // C. Mendengarkan hasil dari Iframe
+    window.addEventListener('message', (e) => {
+      if (e.source !== iframeEl.contentWindow) return;
+      if (e.data && e.data.source === 'subframe') {
+        const el = document.getElementById('iframe-out');
+        const isAlert = Boolean(e.data.alert);
+        el.className = isAlert ? 'val alert' : 'val ok';
+        el.textContent = e.data.msg;
+        appendParentLog(e.data.msg);
+      }
+    });
+
+    // D. Pantau event visibilitychange saat pindah tab, switch app, atau kunci layar
+    document.addEventListener('visibilitychange', () => {
+      const visEl = document.getElementById('vis-out');
+      const time = new Date().toLocaleTimeString();
+      const state = document.visibilityState;
+      visEl.textContent = `Status berubah menjadi: ${state} pada ${time}`;
+      appendParentLog(`visibility=${state}`);
+      syncVisibilityToIframe();
+    });
+
+    window.addEventListener('pagehide', () => {
+      syncVisibilityToIframe('stop');
+    });
+  </script>
+</body>
+</html>
