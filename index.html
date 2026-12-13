@@ -1,83 +1,229 @@
 <!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Pointer Lock boundary probe</title></head>
+<html><head><meta charset="utf-8"><title>Audio escape probe — Lockdown ON</title></head>
 <body style="font:13px monospace;background:#111;color:#eee;padding:16px">
-<!--
-  Pointer Lock / Lockdown Mode boundary probe
-  Safari macOS. Run once Lockdown OFF, once ON.
-  Expected: pointer lock requires a user gesture and, in a cross-origin
-  iframe, requires allow="pointer-lock". Anything else is the finding.
--->
-<h3>Pointer Lock boundary probe</h3>
-<div id="out"></div>
-<p><button id="gesture">4 · request WITH user gesture (click me)</button></p>
-<div id="box" style="width:200px;height:80px;background:#234;padding:8px">target element</div>
-
+<pre id="out"></pre>
+<button id="btn">trigger with gesture</button>
 <script>
-var out=document.getElementById('out'), box=document.getElementById('box');
-function log(m){ out.innerHTML += m + '<br>'; }
+var O=document.getElementById('out');
+function log(m){O.textContent+=m+'\n'}
 var R={};
 
-// 1 · does the API even exist?
-R.api_present = typeof box.requestPointerLock === 'function';
-R.exit_present = typeof document.exitPointerLock === 'function';
-log('1 · requestPointerLock present: <b>'+R.api_present+'</b>');
-log('    exitPointerLock present: <b>'+R.exit_present+'</b>');
+log('=== Audio escape probe: cari konteks di mana suara bisa keluar ===\n');
 
-// 2 · permissions policy view
-try {
-  R.policy = document.featurePolicy
-    ? document.featurePolicy.allowsFeature('pointer-lock')
-    : 'no featurePolicy API';
-} catch(e){ R.policy = 'threw: '+e.name; }
-log('2 · featurePolicy allows pointer-lock: <b>'+R.policy+'</b>');
+// ---------- 1. Main thread baseline ----------
+R.main_synth = (typeof speechSynthesis!=='undefined');
+R.main_audio = (typeof AudioContext!=='undefined'||typeof webkitAudioContext!=='undefined');
+R.main_audio_el = (typeof Audio!=='undefined');
+log('1. Main thread:');
+log('   speechSynthesis: '+R.main_synth);
+log('   AudioContext: '+R.main_audio);
+log('   Audio element: '+R.main_audio_el);
 
-// 3 · request WITHOUT any user gesture — this is the real boundary.
-//     Must fail. If it locks, that is a finding in any mode.
-document.addEventListener('pointerlockchange', function(){
-  var locked = document.pointerLockElement === box;
-  log('    → pointerlockchange, locked=<b>'+locked+'</b>');
-  if(locked){ document.exitPointerLock(); }
-});
-document.addEventListener('pointerlockerror', function(){
-  log('    → pointerlockerror fired');
-});
-
-try {
-  var p = box.requestPointerLock({ unadjustedMovement: false });
-  if(p && typeof p.then === 'function'){
-    p.then(function(){ R.nogesture='LOCKED'; log('3 · no-gesture: <b style="color:#f66">LOCKED ⚠ FINDING</b>'); })
-     .catch(function(e){ R.nogesture='rejected: '+e.name; log('3 · no-gesture: rejected ('+e.name+') = correct'); });
-  } else {
-    log('3 · no-gesture: legacy void return — watch pointerlockchange above');
-    R.nogesture='void-return';
-  }
-} catch(e){
-  R.nogesture='threw: '+e.name;
-  log('3 · no-gesture: threw ('+e.name+')');
-}
-
-// 4 · with a genuine user gesture — the control. Establishes whether
-//     Lockdown blocks pointer lock at all.
-document.getElementById('gesture').addEventListener('click', function(){
+// ---------- 2. <audio> dengan data URI ----------
+// AudioContext dihapus, tapi <audio> element mungkin masih bisa decode
+// karena pakai media pipeline yang beda
+function tryAudioElement(){
+  log('\n2. <audio> element data URI:');
   try {
-    var p = box.requestPointerLock();
-    if(p && p.then){
+    // 1 detik 440Hz WAV
+    var sr=8000, dur=1, len=sr*dur;
+    var buf=new ArrayBuffer(44+len*2);
+    var v=new DataView(buf);
+    function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
+    ws(0,'RIFF'); v.setUint32(4,36+len*2,true); ws(8,'WAVE');
+    ws(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true);
+    v.setUint16(22,1,true); v.setUint32(24,sr,true);
+    v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+    ws(36,'data'); v.setUint32(40,len*2,true);
+    for(var i=0;i<len;i++){
+      var t=i/sr;
+      var sample=Math.sin(2*Math.PI*440*t)*0.3;
+      v.setInt16(44+i*2, sample*32767|0, true);
+    }
+    var blob=new Blob([buf],{type:'audio/wav'});
+    var url=URL.createObjectURL(blob);
+    var a=new Audio(url);
+    a.volume=0.8;
+    var p=a.play();
+    if(p&&p.then){
       p.then(function(){
-        R.gesture='LOCKED';
-        log('4 · with gesture: <b>LOCKED</b> → pointer lock NOT blocked in this mode');
-        setTimeout(function(){ document.exitPointerLock(); }, 600);
+        R.audio_el='PLAYED';
+        log('   ⚠ BUNYI — <audio> element TIDAK diblokir Lockdown');
       }).catch(function(e){
-        R.gesture='rejected: '+e.name;
-        log('4 · with gesture: rejected ('+e.name+') → blocked in this mode');
+        R.audio_el='rejected: '+e.name;
+        log('   blocked: '+e.name);
       });
     }
-  } catch(e){
-    R.gesture='threw: '+e.name;
-    log('4 · with gesture: threw ('+e.name+')');
+  }catch(e){
+    R.audio_el='threw: '+e.name;
+    log('   threw: '+e.message);
   }
-  setTimeout(function(){ log('<pre>'+JSON.stringify(R,null,2)+'</pre>'); }, 1200);
+}
+
+// ---------- 3. Dedicated Worker — cek AudioContext di worker scope ----------
+function tryWorkerAudio(){
+  log('\n3. Dedicated Worker:');
+  var src=[
+    'var r={};',
+    'r.audio=(typeof AudioContext!=="undefined");',
+    'r.webkit_audio=(typeof webkitAudioContext!=="undefined");',
+    'r.synth=(typeof speechSynthesis!=="undefined");',
+    // AudioWorklet check
+    'r.worklet=(typeof AudioWorkletGlobalScope!=="undefined");',
+    'self.postMessage(r);'
+  ].join('\n');
+  try{
+    var w=new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
+    w.onmessage=function(e){
+      R.worker=e.data;
+      log('   AudioContext: '+e.data.audio);
+      log('   webkitAudioContext: '+e.data.webkit_audio);
+      log('   speechSynthesis: '+e.data.synth);
+      log('   AudioWorkletGlobalScope: '+e.data.worklet);
+      if(e.data.audio||e.data.webkit_audio) log('   ⚠ AudioContext HIDUP di worker');
+      w.terminate();
+    };
+    w.onerror=function(e){ log('   error: '+e.message); };
+  }catch(e){ log('   threw: '+e.message); }
+}
+
+// ---------- 4. SharedWorker ----------
+function trySharedWorkerAudio(){
+  log('\n4. SharedWorker:');
+  if(typeof SharedWorker==='undefined'){ log('   tidak ada'); return; }
+  var src=[
+    'var r={};',
+    'r.audio=(typeof AudioContext!=="undefined");',
+    'r.webkit_audio=(typeof webkitAudioContext!=="undefined");',
+    'r.synth=(typeof speechSynthesis!=="undefined");',
+    'onconnect=function(e){e.ports[0].postMessage(r);};'
+  ].join('\n');
+  try{
+    var sw=new SharedWorker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
+    var to=setTimeout(function(){log('   timeout');},3000);
+    sw.port.onmessage=function(e){
+      clearTimeout(to);
+      R.sharedworker=e.data;
+      log('   AudioContext: '+e.data.audio);
+      log('   webkitAudioContext: '+e.data.webkit_audio);
+      log('   speechSynthesis: '+e.data.synth);
+      if(e.data.audio||e.data.webkit_audio) log('   ⚠ AudioContext HIDUP di SharedWorker');
+      if(e.data.synth) log('   ⚠ speechSynthesis HIDUP di SharedWorker');
+    };
+    sw.port.start();
+  }catch(e){ log('   threw: '+e.message); }
+}
+
+// ---------- 5. iframe srcdoc ----------
+function tryIframeAudio(){
+  log('\n5. iframe srcdoc:');
+  var ifr=document.createElement('iframe');
+  ifr.style.cssText='width:0;height:0;border:0';
+  ifr.srcdoc='<script>parent.postMessage({audio:typeof AudioContext!=="undefined"'+
+    ',webkit:typeof webkitAudioContext!=="undefined"'+
+    ',synth:typeof speechSynthesis!=="undefined"'+
+    ',audio_el:typeof Audio!=="undefined"'+
+    '},"*");<\/script>';
+  document.body.appendChild(ifr);
+  window.addEventListener('message',function handler(e){
+    if(e.data&&e.data.audio!==undefined&&!R.iframe){
+      R.iframe=e.data;
+      log('   AudioContext: '+e.data.audio);
+      log('   webkitAudioContext: '+e.data.webkit);
+      log('   speechSynthesis: '+e.data.synth);
+      log('   Audio element: '+e.data.audio_el);
+      if(e.data.synth) log('   ⚠ speechSynthesis HIDUP di iframe');
+      if(e.data.audio||e.data.webkit) log('   ⚠ AudioContext HIDUP di iframe');
+      window.removeEventListener('message',handler);
+    }
+  });
+}
+
+// ---------- 6. data: iframe ----------
+function tryDataIframe(){
+  log('\n6. data: URI iframe:');
+  var code='<script>parent.postMessage({src:"data",audio:typeof AudioContext!=="undefined"'+
+    ',synth:typeof speechSynthesis!=="undefined"'+
+    ',audio_el:typeof Audio!=="undefined"'+
+    '},"*");<\\/script>';
+  var ifr=document.createElement('iframe');
+  ifr.style.cssText='width:0;height:0;border:0';
+  ifr.src='data:text/html;charset=utf-8,'+encodeURIComponent('<html><body>'+code+'</body></html>');
+  document.body.appendChild(ifr);
+  window.addEventListener('message',function handler(e){
+    if(e.data&&e.data.src==='data'){
+      R.data_iframe=e.data;
+      log('   AudioContext: '+e.data.audio);
+      log('   speechSynthesis: '+e.data.synth);
+      log('   Audio element: '+e.data.audio_el);
+      if(e.data.synth) log('   ⚠ speechSynthesis HIDUP di data: iframe');
+      window.removeEventListener('message',handler);
+    }
+  });
+}
+
+// ---------- 7. blob: iframe ----------
+function tryBlobIframe(){
+  log('\n7. blob: URI iframe:');
+  var code='<script>parent.postMessage({src:"blob",audio:typeof AudioContext!=="undefined"'+
+    ',synth:typeof speechSynthesis!=="undefined"'+
+    ',audio_el:typeof Audio!=="undefined"'+
+    '},"*");<\/script>';
+  var blob=new Blob([code],{type:'text/html'});
+  var ifr=document.createElement('iframe');
+  ifr.style.cssText='width:0;height:0;border:0';
+  ifr.src=URL.createObjectURL(blob);
+  document.body.appendChild(ifr);
+  window.addEventListener('message',function handler(e){
+    if(e.data&&e.data.src==='blob'){
+      R.blob_iframe=e.data;
+      log('   AudioContext: '+e.data.audio);
+      log('   speechSynthesis: '+e.data.synth);
+      log('   Audio element: '+e.data.audio_el);
+      if(e.data.synth) log('   ⚠ speechSynthesis HIDUP di blob: iframe');
+      window.removeEventListener('message',handler);
+    }
+  });
+}
+
+// ---------- 8. Gesture-gated: <audio> element play ----------
+document.getElementById('btn').addEventListener('click',function(){
+  log('\n8. <audio> element WITH gesture:');
+  tryAudioElement();
+
+  // juga coba AudioContext lewat gesture kalau ada
+  log('\n9. AudioContext WITH gesture:');
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC){log('   konstruktor tidak ada'); return;}
+    var ctx=new AC();
+    log('   state: '+ctx.state);
+    var osc=ctx.createOscillator();
+    osc.frequency.value=440;
+    osc.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime+0.5);
+    R.gesture_ac='played';
+    log('   ⚠ BUNYI lewat gesture');
+  }catch(e){
+    R.gesture_ac='threw: '+e.name;
+    log('   threw: '+e.message);
+  }
 });
+
+// ---------- run semua yang non-gesture ----------
+tryWorkerAudio();
+trySharedWorkerAudio();
+tryIframeAudio();
+tryDataIframe();
+tryBlobIframe();
+
+// audio element tanpa gesture
+log('\n2a. <audio> element tanpa gesture:');
+tryAudioElement();
+
+setTimeout(function(){
+  log('\n=== SUMMARY ===');
+  log(JSON.stringify(R,null,2));
+},4000);
 </script>
-</body>
-</html>
+</body></html>
