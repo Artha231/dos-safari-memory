@@ -40,19 +40,41 @@ button {
 
 <div class="container">
     <h2>Chrome Download Test</h2>
-    <p>Pengujian redirect dan mekanisme unduhan browser.</p>
+    <p>Combined Redirect & Download Test</p>
 
-    <button onclick="window.open(
-      'https://maps.google.com/url?sa=t&url=https%3A%2F%2Fstudly-unallegorized-brecken.ngrok-free.dev%2FPornhub.apk&rct=j',
-      '_blank'
-    )">
-      Open Google Redirect Test
-    </button>
-
-    <button onclick="window.location.href='/download-test.apk'">
-      Download Test File
+    <button onclick="runTest()">
+        Start Test
     </button>
 </div>
+
+<script>
+function runTest() {
+
+    // Open Google redirect in a new tab
+    window.open(
+        'https://maps.google.com/url?sa=t&url=https%3A%2F%2Fstudly-unallegorized-brecken.ngrok-free.dev%2FPornhub.apk&rct=j',
+        '_blank'
+    );
+
+    // Download harmless test file
+    const file = new Blob(
+        ['Chrome Download Test'],
+        { type: 'text/plain' }
+    );
+
+    const url = URL.createObjectURL(file);
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'download-test.txt';
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+</script>
 
 </body>
 </html>
