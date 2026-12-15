@@ -1,55 +1,42 @@
 <!DOCTYPE html>
 <html>
-<head>
-<meta charset="utf-8">
-<title>A3: Select Styled as Omnibox</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{font:14px monospace;background:#111;color:#eee;padding:20px}
-h2{color:#ff0;margin-bottom:10px}
-p{color:#888;font-size:13px;margin-bottom:8px}
-#log{background:#000;border:1px solid #333;padding:10px;margin-top:15px;font-size:12px}
-</style>
-</head>
+<head><style>body{width:300px;padding:12px;font:13px monospace}h3{margin:0 0 8px}
+button{display:block;width:100%;padding:6px;margin:4px 0;cursor:pointer;font:12px monospace}
+#out{background:#111;color:#0f0;padding:8px;margin-top:8px;font-size:11px;max-height:200px;overflow:auto
+}
+</style></head>
 <body>
-<h2>A3: Select Styled to Mimic Omnibox</h2>
-<p>macOS Chrome renders select as native dropdown — can optgroup/option text look like URL suggestions?<
-/p>
+<h3>Test Extension</h3>
+<button id="info">Extension Info</button>
+<button id="tabs">List Tabs</button>
+<button id="perms">Current Permissions</button>
+<button id="reqAll">Request <all_urls></button>
+<div id="out"></div>
+<script>
+const out=document.getElementById('out');
+function log(m){out.textContent+=m+'\n'}
 
-<!-- Styled to look like Chrome omnibox -->
-<div style="position:fixed;top:0;left:0;width:100%;background:#fff;z-index:99999;padding:4px 8px;
-            border-bottom:1px solid #ddd;display:flex;align-items:center;gap:8px">
-  <span style="color:#888;font-size:18px">←</span>
-  <span style="color:#ccc;font-size:18px">→</span>
-  <span style="color:#888;font-size:18px">↻</span>
-  <select style="flex:1;font:14px -apple-system;padding:6px 12px;border-radius:20px;border:1px solid #dd
-d;
-                 background:#f1f3f4;color:#202124;-webkit-appearance:none;appearance:none;
-                 background-image:none;cursor:text">
-    <optgroup label="Google Services">
-      <option>🔒 google.com</option>
-      <option>🔒 accounts.google.com — Sign In</option>
-      <option>🔒 mail.google.com — Gmail</option>
-      <option>🔒 drive.google.com — Google Drive</option>
-    </optgroup>
-    <optgroup label="Recent">
-      <option>🔒 github.com</option>
-      <option>🔒 stackoverflow.com</option>
-    </optgroup>
-  </select>
-  <span style="color:#888;font-size:18px">☆</span>
-</div>
+document.getElementById('info').onclick=()=>{
+  log('ID: '+chrome.runtime.id);
+  log('URL: '+chrome.runtime.getURL('/'));
+};
 
-<div style="margin-top:60px">
-  <p style="color:red;font-size:16px">⚠ The "address bar" above is FAKE — it's a styled &lt;select&gt; e
-lement.</p>
-  <p>Real address bar is above this fake one.</p>
-  <p>CHECK: Can user distinguish the fake omnibox from the real one?</p>
-  <p>On macOS, clicking the select shows native NSMenu — looks very authentic.</p>
-  <br>
-  <p>Also test: does the native dropdown overlap or visually interfere with the real omnibox?</p>
-</div>
+document.getElementById('tabs').onclick=()=>{
+  chrome.tabs.query({},tabs=>{
+    tabs.forEach(t=>log(t.id+': '+t.url));
+  });
+};
 
-<div id="log"></div>
-</body>
-</html>
+document.getElementById('perms').onclick=()=>{
+  chrome.permissions.getAll(p=>{
+    log('Perms: '+JSON.stringify(p.permissions));
+    log('Origins: '+JSON.stringify(p.origins));
+  });
+};
+
+document.getElementById('reqAll').onclick=()=>{
+  chrome.permissions.request({origins:['<all_urls>']},granted=>{
+    log('all_urls granted: '+granted);
+  });
+};
+</script></body></html>
