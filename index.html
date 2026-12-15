@@ -2,10 +2,18 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="0;url=intent://www.youtube.com/watch?v=dQw4w9WgXcQ#Intent;scheme=https;package=com.google.android.youtube;category=android.intent.category.BROWSABLE;end">
-<title>ZC1: Meta Refresh</title>
+<title>ZC14: Blur Trigger</title>
 </head>
 <body style="font:12px monospace;background:#111;color:#ff0;padding:12px">
-ZC1: meta refresh → YouTube intent firing...
+ZC14: Intent fires on window blur (tab switch / notification pull)...
+<div id="s">Waiting for blur event (pull notification bar or switch tab)...</div>
+<script>
+var fired=false;
+window.addEventListener('blur',function(){
+  if(fired)return;fired=true;
+  document.getElementById('s').textContent='Blur! Firing intent...';
+  location.href='intent://www.youtube.com/watch?v=dQw4w9WgXcQ#Intent;scheme=https;package=com.google.android.youtube;category=android.intent.category.BROWSABLE;end';
+});
+</script>
 </body>
 </html>
