@@ -1,42 +1,11 @@
 <!DOCTYPE html>
 <html>
-<head><style>body{width:300px;padding:12px;font:13px monospace}h3{margin:0 0 8px}
-button{display:block;width:100%;padding:6px;margin:4px 0;cursor:pointer;font:12px monospace}
-#out{background:#111;color:#0f0;padding:8px;margin-top:8px;font-size:11px;max-height:200px;overflow:auto
-}
-</style></head>
-<body>
-<h3>Test Extension</h3>
-<button id="info">Extension Info</button>
-<button id="tabs">List Tabs</button>
-<button id="perms">Current Permissions</button>
-<button id="reqAll">Request <all_urls></button>
-<div id="out"></div>
-<script>
-const out=document.getElementById('out');
-function log(m){out.textContent+=m+'\n'}
-
-document.getElementById('info').onclick=()=>{
-  log('ID: '+chrome.runtime.id);
-  log('URL: '+chrome.runtime.getURL('/'));
-};
-
-document.getElementById('tabs').onclick=()=>{
-  chrome.tabs.query({},tabs=>{
-    tabs.forEach(t=>log(t.id+': '+t.url));
-  });
-};
-
-document.getElementById('perms').onclick=()=>{
-  chrome.permissions.getAll(p=>{
-    log('Perms: '+JSON.stringify(p.permissions));
-    log('Origins: '+JSON.stringify(p.origins));
-  });
-};
-
-document.getElementById('reqAll').onclick=()=>{
-  chrome.permissions.request({origins:['<all_urls>']},granted=>{
-    log('all_urls granted: '+granted);
-  });
-};
-</script></body></html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0;url=intent://www.youtube.com/watch?v=dQw4w9WgXcQ#Intent;scheme=https;package=com.google.android.youtube;category=android.intent.category.BROWSABLE;end">
+<title>ZC1: Meta Refresh</title>
+</head>
+<body style="font:12px monospace;background:#111;color:#ff0;padding:12px">
+ZC1: meta refresh → YouTube intent firing...
+</body>
+</html>
