@@ -8,16 +8,9 @@
 <button onclick="go()">Click</button>
 <script>
 function go() {
-  var name = 'w' + Date.now();
-  var a = document.createElement('a');
-  a.href = 'https://www.google.com';
-  a.target = name;
-  a.click();
+  var w = window.open('https://www.google.com', '_blank');
   setTimeout(function() {
-    var b = document.createElement('a');
-    b.href = 'facetime:test@example.com';
-    b.target = name;
-    b.click();
+    w.location = 'facetime:test@example.com';
   }, 2000);
 }
 </script>
